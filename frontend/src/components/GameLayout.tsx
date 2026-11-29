@@ -62,13 +62,14 @@ export function GameLayout() {
     <div className="game-shell">
       <header className="game-top">
         <button className="btn ghost small exit" onClick={() => { gameStore.set(null); nav("/"); }}>⬅ Sair da partida</button>
-        <div className="game-title"><span className={`tag ${training ? "train" : "life"}`}>{training ? "🧪 Treino" : "🎮 Vida"}</span>{!training && g?.mode === "RANKED" && <span className="tag ranked">🏆 Ranqueado</span>}<b>{active.name}</b></div>
+        <div className="game-title"><span className={`tag ${training ? "train" : "life"}`}>{training ? "🧪 Treino" : g?.multiplayer ? "🎮 Vida · 🤝 Multiplayer" : "🎮 Vida"}</span>{!training && g?.mode === "RANKED" && <span className="tag ranked">🏆 Ranqueado</span>}<b>{active.name}</b></div>
         <div className="game-date">
           {training && g?.market_date && <><span className="chip">📅 {fmtMonth(g.market_date)} · dados reais</span>
             <button className="btn primary small" disabled={busy || g.at_present} onClick={() => void advance()}>⏭ Avançar 1 mês</button></>}
           {!training && g?.age != null && <span className="chip">🎂 {g.age} anos</span>}
           {!training && g?.month && <><span className="chip">📅 {fmtMonth(g.month)}</span>
             {!g?.ended && <Link className="btn primary small" to="/orcamento">⏭ Passar o mês</Link>}</>}
+          {!training && <Link className="btn ghost small" to="/multiplayer" title="Amigos e multiplayer">👥 Amigos</Link>}
         </div>
       </header>
       {!training && g?.ended && <EndScreen reason={g.ended} name={g.name} age={g.age} />}

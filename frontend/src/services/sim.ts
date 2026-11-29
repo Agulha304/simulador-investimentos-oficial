@@ -112,7 +112,7 @@ export interface AnnualReport {
 
 export interface GameSummary {
   id: number; kind: "LIFE" | "TRAINING"; name: string; status: string; created_at: string; last_played_at: string; equity_brl: string | null;
-  age?: number | null; ended?: string | null; ended_month?: string | null;
+  age?: number | null; multiplayer?: boolean; ended?: string | null; ended_month?: string | null;
   market_date?: string; start_date?: string; at_present?: boolean; mode?: string | null; scenario?: string | null; started?: boolean; month?: string | null;
 }
 export interface Hub { account: { name: string; email: string }; games: GameSummary[]; achievements: Achievement[]; lessons: { done: number; total: number } }

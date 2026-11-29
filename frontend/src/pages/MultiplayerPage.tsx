@@ -19,8 +19,6 @@ export function MultiplayerPage() {
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [matchName, setMatchName] = useState("");
-  const [matchGame, setMatchGame] = useState<number | "">("");
   const [rel, setRel] = useState<Record<number, string>>({});
   const [joinGame, setJoinGame] = useState<Record<number, number>>({});
   const [qty, setQty] = useState<Record<number, string>>({});
@@ -45,7 +43,6 @@ export function MultiplayerPage() {
   if (!ov) return err ? <div className="alert">{err}</div> : <div className="muted">Carregando…</div>;
   const joined = ov.matches.filter((m) => m.my_status === "JOINED");
   const invited = ov.matches.filter((m) => m.my_status === "INVITED");
-  const hostMatches = joined.filter((m) => m.i_am_host);
   return (
     <div className="page">
       <header className="page-head"><div><h1>🤝 Multiplayer e amigos</h1>
@@ -91,7 +88,7 @@ export function MultiplayerPage() {
         </section>)}
 
       <section className="card stack"><h2>🎮 Minhas partidas multiplayer</h2>
-        {joined.length === 0 && <p className="muted small">Nenhuma ainda. Crie uma com uma das suas partidas de vida completa e convide os amigos.</p>}
+        {joined.length === 0 && <p className="muted small">Nenhuma ainda. Ao criar uma nova partida, marque a opção “Jogar com amigos (multiplayer)”.</p>}
         {joined.map((m) => (
           <div key={m.id} className="card stack">
             <div className="row between"><b>{m.name}</b><button className="link-btn" disabled={busy} onClick={() => window.confirm("Sair desta partida multiplayer?") && void act(() => social.matchLeave(m.id), "Você saiu.")}>sair</button></div>
@@ -109,18 +106,11 @@ export function MultiplayerPage() {
                   onClick={() => void act(() => social.matchInvite(m.id, Number(String(rel[m.id]).slice(1)), rel[-m.id] ?? "NONE"), "Convite enviado!")}>Convidar</button>
               </div>)}
           </div>))}
-        {hostMatches.length >= 0 && games.length > 0 && (
-          <div className="row-gap">
-            <input placeholder="Nome da nova partida multiplayer" value={matchName} onChange={(e) => setMatchName(e.target.value)} />
-            <select value={matchGame} onChange={(e) => setMatchGame(e.target.value ? Number(e.target.value) : "")}>
-              <option value="">Qual das suas vidas?</option>{games.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
-            <button className="btn primary small" disabled={busy || !matchName.trim() || matchGame === ""} onClick={() => void act(() => social.matchCreate(matchName.trim(), Number(matchGame)), "Partida multiplayer criada!").then(() => setMatchName(""))}>Criar</button>
-          </div>)}
         <p className="muted small">O parentesco inicial vale para quem você convida: ele pode virar seu irmão, pai ou mãe no jogo, ou só um amigo.</p>
       </section>
 
       {!active ? <p className="muted small">Entre em uma partida para ver a bolsa e os bens à venda dos outros jogadores.</p> : st && !st.in_match ? (
-        <p className="muted small">Esta partida não está em um multiplayer. Crie ou entre em uma partida acima usando esta vida.</p>
+        <p className="muted small">Esta partida não está em um multiplayer. Crie uma nova partida com a opção multiplayer, ou aceite um convite acima com esta vida.</p>
       ) : st && (<>
         <section className="card stack"><h2>📈 Bolsa dos jogadores</h2>
           <p className="muted small">Empresas de capital aberto dos outros jogadores de <b>{st.match}</b> ({st.players.map((p) => p.name).join(", ")}). Suas ações valem {fmtBRL(st.holdings_value)}.</p>

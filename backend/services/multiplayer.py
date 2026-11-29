@@ -156,6 +156,10 @@ def _life_game(db: Session, account_id: int, game_id: int) -> Game:
     return g
 
 
+def game_in_match(db: Session, game_id: int) -> bool:
+    return _game_in_match(db, game_id)
+
+
 def _game_in_match(db: Session, game_id: int) -> bool:
     return db.scalar(select(MatchMember.id).where(MatchMember.game_id == game_id, MatchMember.status == "JOINED")) is not None
 

@@ -75,7 +75,7 @@ export function HubPage() {
           <div className="save-grid">{hub.games.map((g) => (
             <div key={g.id} className={`save-card${g.kind === "LIFE" && g.mode === "RANKED" ? " ranked" : ""}`}>
               {g.kind === "LIFE" && g.mode === "RANKED" && <div className="ranked-ribbon">🏆 Ranqueado</div>}
-              <div className="row between"><span className={`tag ${g.kind === "TRAINING" ? "train" : "life"}`}>{g.kind === "TRAINING" ? "🧪 Treino" : "🎮 Vida"}</span>
+              <div className="row between"><span className={`tag ${g.kind === "TRAINING" ? "train" : "life"}`}>{g.kind === "TRAINING" ? "🧪 Treino" : g.multiplayer ? "🎮 Vida · 🤝 Multiplayer" : "🎮 Vida"}</span>
                 <button className="icon-btn" title="Arquivar" onClick={() => void archive(g)}>🗑</button></div>
               <h3>{g.name}</h3>
               {g.ended && <span className="chip down">{g.ended === "DEAD" ? "🕊️ personagem faleceu" : "📉 falência"}</span>}

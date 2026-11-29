@@ -80,6 +80,15 @@ def test_invite_requires_friend_and_started_game(client, auth_headers):
     assert client.post(f"{S}/matches", headers=auth_headers, json={"name": "X", "game_id": g1["id"]}).status_code == 409    # já está em um
 
 
+def test_hub_marks_multiplayer_games(client, auth_headers):
+    m = setup_match(client, auth_headers)
+    games = {g["id"]: g for g in client.get("/api/games", headers=m["a"]).json()["games"]}
+    assert games[m["ga"]["id"]]["multiplayer"] is True
+    solo, _ = life(client, m["a"], "Solo", seed=7)
+    games = {g["id"]: g for g in client.get("/api/games", headers=m["a"]).json()["games"]}
+    assert games[solo["id"]]["multiplayer"] is False
+
+
 def test_joined_players_become_friends_in_each_others_game(client, auth_headers, db):
     m = setup_match(client, auth_headers)
     wa, wb = m["ga"]["id"], m["gb"]["id"]

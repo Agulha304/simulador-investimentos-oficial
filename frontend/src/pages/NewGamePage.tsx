@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { fmtBRL } from "../lib/format";
 import { gameStore } from "../services/gameStore";
 import { sim, type GameInfo, type Scenario } from "../services/sim";
+import { RELATION_LABEL, social, type FriendRow } from "../services/social";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Erro inesperado");
 const FIELDS = [
@@ -31,6 +32,10 @@ export function NewGamePage() {
   const [scenario, setScenario] = useState("young_pro");
   const [cfg, setCfg] = useState({ cash: "20000", monthly_income: "4000", monthly_expenses: "2000", rent: "1000", age: "28" });
   const [seed, setSeed] = useState("");
+  const [multi, setMulti] = useState(false);
+  const [friends, setFriends] = useState<FriendRow[]>([]);
+  const [picked, setPicked] = useState<Record<number, string>>({});          // amigo convidado -> parentesco inicial
+  useEffect(() => { social.overview().then((o) => setFriends(o.friends)).catch(() => undefined); }, []);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { gameStore.set(null); sim.game().then(setInfo).catch((e) => setErr(errMsg(e))); }, []);
@@ -46,6 +51,12 @@ export function NewGamePage() {
       if (mode === "CAREER") body.scenario = scenario;
       else if (mode === "FREE") body.free = { cash: cfg.cash, monthly_income: cfg.monthly_income, monthly_expenses: cfg.monthly_expenses, rent: cfg.rent, age: Number(cfg.age) };
       await sim.gameStart(body);
+      if (multi) {                                             // a partida já existe e começou: falha aqui não a desfaz
+        try {
+          const m = await social.matchCreate(name.trim() || "Minha partida", g.id) as { id: number };
+          for (const [fid, rel] of Object.entries(picked)) await social.matchInvite(m.id, Number(fid), rel);
+        } catch (e) { window.alert(`A partida foi criada, mas o multiplayer não: ${errMsg(e)}. Você pode tentar de novo na aba Multiplayer.`); }
+      }
       nav("/painel");
     } catch (e) {
       setErr(errMsg(e));
@@ -89,6 +100,18 @@ export function NewGamePage() {
             <div className="seg compact" style={{ marginTop: 6 }}>
               {([["M", "👨 Masculino"], ["F", "👩 Feminino"], ["N", "🙂 Prefiro não dizer"]] as const).map(([k, l]) => <button key={k} className={gender === k ? "on" : ""} onClick={() => setGender(k)}>{l}</button>)}</div></div>
           <p className="muted small">Você vai conhecer homens e mulheres ao longo da vida.</p>
+          <label className="check"><input type="checkbox" checked={multi} onChange={(e) => setMulti(e.target.checked)} /><b>🤝 Jogar com amigos (multiplayer)</b></label>
+          {multi && (
+            <div className="card stack">
+              <span className="muted small">Cada um joga a própria vida, mas vocês se enxergam: empresas concorrentes, bolsa e bens à venda. Escolha quem convidar e como cada um começa na sua vida. Dá para convidar mais gente depois, na aba Multiplayer.</span>
+              {friends.length === 0 ? <span className="muted small">Você ainda não tem amigos no jogo. Crie a partida e adicione amigos na aba Multiplayer (por nome ou link); depois é só convidá-los.</span>
+                : friends.map((f) => (
+                  <div key={f.id} className="row between">
+                    <label className="check"><input type="checkbox" checked={f.id in picked} onChange={(e) => { const n = { ...picked }; if (e.target.checked) n[f.id] = "NONE"; else delete n[f.id]; setPicked(n); }} />{f.name}</label>
+                    {f.id in picked && <select value={picked[f.id]} onChange={(e) => setPicked({ ...picked, [f.id]: e.target.value })}>
+                      {Object.entries(RELATION_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
+                  </div>))}
+            </div>)}
           {mode === "RANKED" && <p className="muted small">🏆 No modo ranqueado só nome e sexo são escolhidos: a largada é igual para todos.</p>}
           <div className="row"><button className="btn ghost" onClick={() => setStep(1)}>← Voltar</button><button className="btn primary big" onClick={() => setStep(3)}>Próximo →</button></div>
         </section>)}
