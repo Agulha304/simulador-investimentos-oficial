@@ -33,6 +33,7 @@ from backend.models.password_reset import PasswordResetRequest, PasswordResetTok
 from backend.models.performance import LessonProgress, PortfolioSnapshot
 from backend.models.portfolio import Portfolio
 from backend.models.progress import Achievement, Goal, MonthReport
+from backend.models.social import EmployeeLawsuit, Friendship, FriendLink, GoodOffer, Match, MatchMember, ShareHolding
 from backend.models.transaction import Transaction
 from backend.models.user import User
 

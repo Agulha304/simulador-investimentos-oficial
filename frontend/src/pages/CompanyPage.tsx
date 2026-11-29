@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { HireFriendModal } from "../components/HireFriendModal";
 import { EXPANSION_KINDS, ExpansionModal, HireModal, LeaseModal, LoanModal, MoneyModal, RelocateModal, SupplierModal } from "../components/CompanyModals";
 import { FranchiseCard, IpoCard } from "../components/CompanyGrowth";
 import { StaffBriefing, StaffRows, staffList, type StaffKind } from "../components/CompanyStaff";
@@ -12,7 +13,7 @@ import { CATEGORY_LABEL, CO_COST_LABEL, CO_EVENT_LABEL, EDUCATION_LABEL, LEDGER_
 const RevenueCostChart = lazy(() => import("../components/charts/CompanyCharts").then((m) => ({ default: m.RevenueCostChart })));
 const NetResultChart = lazy(() => import("../components/charts/CompanyCharts").then((m) => ({ default: m.NetResultChart })));
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Erro inesperado");
-type Modal = "contribute" | "distribute" | "hire" | "loan" | "lease" | "relocate" | "supplier" | "expansion" | "team" | "limits" | null;
+type Modal = "contribute" | "distribute" | "hire" | "loan" | "lease" | "relocate" | "supplier" | "expansion" | "team" | "limits" | "friend" | null;
 // rótulos por tipo de empresa (metrics_kind): produção/varejo têm estoque e produção; serviços têm capacidade de atendimento própria
 const CAP_LABEL: Record<string, string> = {
   "atendimento": "Capacidade de atendimento (clientes/mês)", "serviço": "Capacidade de atendimento (serviços/mês)", "contrato": "Projetos/mês",
@@ -232,6 +233,7 @@ export function CompanyPage() {
       <section className="card">
         <div className="row"><h2>Funcionários</h2><span className="row-gap">
           <button className="btn small ghost" onClick={() => { setHireRole(undefined); setModal("hire"); }}>+ Contratar</button>
+          <button className="btn small ghost" onClick={() => setModal("friend")}>🤝 Contratar amigo</button>
           <button className="btn small ghost" disabled={!hasRecruiter} title={hasRecruiter ? "Escolha quantos de cada área" : recruiterHint} onClick={() => setModal("team")}>Contratar via contratador</button></span></div>
         {d.employees.length === 0 && staffList(d).length === 0 && <div className="empty">Nenhum funcionário. A empresa nasce sem equipe: sem funcionários produtivos só o dono produz ({d.expected_capacity} /mês).</div>}
         {(d.employees.length > 0 || staffList(d).length > 0) && (
@@ -366,6 +368,7 @@ export function CompanyPage() {
         hint={`Lucro distribuível: ${fmtBRL(d.distributable_profit)} (limitado também ao caixa). Sua parte (${c.owner_share_pct}%) entra na conta pessoal e a empresa registra a saída. Não é receita operacional.`}
         run={(a) => api.coDistribute(c.id, a)} onClose={() => setModal(null)} onDone={(x) => done(x, "Lucros distribuídos.")} />}
       {modal === "hire" && <HireModal d={d} initialRole={hireRole} onClose={() => setModal(null)} onDone={(x, m) => done(x, m)} />}
+      {modal === "friend" && <HireFriendModal d={d} onClose={() => setModal(null)} onDone={(m) => { setModal(null); setNotice(m); api.company(c.id).then(setD).catch(() => undefined); }} />}
       {modal === "team" && <TeamModal d={d} onClose={() => setModal(null)} onReport={runReport} />}
       {modal === "limits" && limitsCt && <SupplierLimitsModal d={d} ct={limitsCt} onClose={() => setModal(null)} onDone={(x) => done(x, "Limites do contrato salvos.")} />}
       {report && <ReportPanel r={report} onClose={() => setReport(null)} />}

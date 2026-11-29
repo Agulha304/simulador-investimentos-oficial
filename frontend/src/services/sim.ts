@@ -203,7 +203,7 @@ export const sim = {
   lifeAbroad: () => request<Abroad>("/life/abroad"),
   lifeExchange: (program_key: string) => request<Abroad>("/life/exchange", post({ program_key })),
   lifeExchangeCancel: () => request<Abroad>("/life/exchange", { method: "DELETE" }),
-  lifeMoveAbroad: (country: string) => request<Abroad & { result: { ended_jobs: string[]; reactions: string[] } }>("/life/move-abroad", post({ country })),
+  lifeMoveAbroad: (country: string, partner_plan?: "TOGETHER" | "ALONE") => request<Abroad & { result: MoveResult }>("/life/move-abroad", post({ country, partner_plan })),
   lifeReturnHome: () => request<Abroad & { result: { flight_brl: string } }>("/life/return-home", post()),
   economyCountries: () => request<{ month: string; countries: CountryRow[]; events: WorldEvent[] }>("/economy/countries"),
   lifeDegreeDrop: () => request<Life>("/life/degree", { method: "DELETE" }),
@@ -238,6 +238,8 @@ export interface University { key: string; name: string; short: string; state: s
   salary_premium_factor: number; fields: UniField[] }
 export interface AbroadCost { country: string; country_name: string; currency: string; rate: string; upfront: { flight: string; visa: string; deposit: string; total: string };
   tuition_month: string; stipend_month: string; living_month: Record<string, string>; month_total: string; months: number; total: string | null }
+export interface PartnerAsk { person_id: number; name: string; stage: string; reaction: "WANTS_TO_GO" | "UNDERSTANDS" | "ANGRY"; message: string }
+export interface MoveResult { ended_jobs: string[]; reactions: string[]; needs_partner_decision?: boolean; partner?: PartnerAsk; country?: string }
 export interface Abroad {
   country: string; country_name: string; flag: string; currency: string; since: string | null; rate: string; living_month: Record<string, string> | null;
   exchange: { id: number; program: string; name: string; country: string; progress: number; months: number; points: number; field: string } | null;

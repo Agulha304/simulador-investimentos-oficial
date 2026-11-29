@@ -5,6 +5,7 @@ import { type Ranking } from "../services/api";
 import { useApi } from "../services/dataCache";
 import { gameStore } from "../services/gameStore";
 import { sim, type GameSummary, type Hub } from "../services/sim";
+import { social } from "../services/social";
 import { useAuth } from "../services/auth";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Erro inesperado");
@@ -16,6 +17,12 @@ export function HubPage() {
   const [board, setBoard] = useState<"wealth" | "return">("wealth");
   const [actionError, setActionError] = useState<string | null>(null);
   useEffect(() => { gameStore.set(null); }, []);          // estar no menu inicial = fora de qualquer partida
+  const [friendNote, setFriendNote] = useState<string | null>(null);
+  useEffect(() => {                                       // link de convite aberto antes do login: vira amigo de quem convidou
+    let tok: string | null = null;
+    try { tok = localStorage.getItem("pendingInvite"); if (tok) localStorage.removeItem("pendingInvite"); } catch { /* sem armazenamento */ }
+    if (tok) social.linkOpen(tok).then((r) => setFriendNote(`${r.name} agora é seu amigo no jogo!`)).catch((e) => setFriendNote(errMsg(e)));
+  }, []);
   // /games e ranking em paralelo, com cache (compartilhado com Conquistas/Configurações)
   const { data: hub, error: hubError } = useApi<Hub>("/games");
   const { data: rank } = useApi<Ranking>(`/ranking?board=${board}&period=all`);
@@ -38,6 +45,8 @@ export function HubPage() {
         </div>
       </section>
       {error && <div className="alert">{error}</div>}
+      {friendNote && <div className="notice">{friendNote} <Link to="/amigos">Ver amigos e multiplayer →</Link></div>}
+      <p className="small"><Link to="/amigos">🤝 Amigos e multiplayer</Link></p>
 
       <section className="big-cards">
         <Link to="/partida/nova" className="big-card life">

@@ -316,6 +316,7 @@ class ExchangeIn(BaseModel):
 
 class CountryIn(BaseModel):
     country: str
+    partner_plan: str | None = None          # TOGETHER | ALONE (quem mora com você opina antes)
 
 
 @router.get("/abroad")
@@ -353,8 +354,33 @@ def move_abroad(body: CountryIn, user: CurrentUser, db: DbSession):
     def go():
         from backend.services import abroad_service
         m = bs.ensure_setup(db, user.id)
-        res = abroad_service.move_abroad(db, user.id, m, body.country)
+        res = abroad_service.move_abroad(db, user.id, m, body.country, body.partner_plan)
         return {**abroad_service.view(db, user.id, m.ref_month), "result": res}
+    return _run(db, go)
+
+
+class TripIn(BaseModel):
+    country: str
+    companion_ids: list[int] = Field(default_factory=list, max_length=4)
+
+
+@router.get("/trip-quote")
+def trip_quote(user: CurrentUser, country: str, people: int = 1):
+    from backend.services import abroad_service
+    from backend.services.finance_ledger import FinanceError
+    try:
+        return {"cost": str(abroad_service.trip_quote(country, max(1, min(5, people))))}
+    except ValueError as e:
+        raise FinanceError(str(e)) from None
+
+
+@router.post("/trip")
+def trip(body: TripIn, user: CurrentUser, db: DbSession):
+    """Viagem de lazer: chame relações da sua vida para ir junto (aceitam conforme a afinidade)."""
+    def go():
+        from backend.services import abroad_service
+        m = bs.ensure_setup(db, user.id)
+        return abroad_service.take_trip(db, user.id, m, body.country, body.companion_ids)
     return _run(db, go)
 
 

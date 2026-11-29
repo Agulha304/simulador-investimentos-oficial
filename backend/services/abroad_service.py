@@ -62,13 +62,13 @@ def preview(db: Session, user_id: int, ref: date, program_key: str | None = None
 
 
 # ------------------------------------------------------------------ reações dos relacionamentos
-def reactions(db: Session, user_id: int, ref: date, *, temporary: bool, where: str) -> list[str]:
+def reactions(db: Session, user_id: int, ref: date, *, temporary: bool, where: str, skip: set[int] | frozenset = frozenset()) -> list[str]:
     p = ls.get_profile(db, user_id)
     out = []
     rels = list(db.scalars(select(Relationship).where(Relationship.user_id == user_id, Relationship.stage != "ENDED").order_by(Relationship.id)))
     for r in rels:
         person = db.get(Person, r.person_id)
-        if person is None or not person.alive:
+        if person is None or not person.alive or r.id in skip:
             continue
         cut = CUT_P.get(r.stage, 0.0) * (TEMP_MULT if temporary else 1.0) * (1.25 if r.affinity < 40 else 0.7 if r.affinity >= 75 else 1.0)
         if cut and hash01("abroad-cut", user_id, r.id, ref.isoformat()) < cut:
@@ -162,7 +162,55 @@ def _finish_exchange(db: Session, p, ex: Exchange, ref: date) -> None:
 
 
 # ------------------------------------------------------------------ morar fora
-def move_abroad(db: Session, user_id: int, month: SimMonth, code: str) -> dict:
+HOUSEHOLD = ("COHABITING", "MARRIED")
+PARTNER_PLANS = ("TOGETHER", "ALONE")
+
+
+def household_partner(db: Session, user_id: int) -> tuple[Relationship, Person] | None:
+    """Quem mora com você (união estável ou casamento)."""
+    for r in db.scalars(select(Relationship).where(Relationship.user_id == user_id, Relationship.stage.in_(HOUSEHOLD)).order_by(Relationship.id)):
+        per = db.get(Person, r.person_id)
+        if per is not None and per.alive:
+            return r, per
+    return None
+
+
+def partner_reaction(db: Session, user_id: int, ref: date, rel: Relationship, per: Person, code: str) -> str:
+    """WANTS_TO_GO (quer ir junto) | UNDERSTANDS (aceita, mas fica) | ANGRY (briga por você querer sair)."""
+    h = hash01("abroad-partner", user_id, rel.id, ref.isoformat(), code)
+    go_p = max(0.05, min(0.85, 0.10 + rel.affinity / 200 + (per.sociability - 50) / 300))
+    if h < go_p:
+        return "WANTS_TO_GO"
+    return "ANGRY" if (rel.affinity < 60 or h > 0.75) else "UNDERSTANDS"
+
+
+def _partner_text(per: Person, reaction: str) -> str:
+    n = per.name.split()[0]
+    return {"WANTS_TO_GO": f"{n} quer ir com você!", "UNDERSTANDS": f"{n} entende, mas prefere ficar.",
+            "ANGRY": f"{n} ficou bravo(a): não quer que você vá embora."}[reaction]
+
+
+def _apply_partner_plan(db: Session, user_id: int, ref: date, rel: Relationship, per: Person, reaction: str, plan: str, where: str) -> str:
+    n = per.name.split()[0]
+    if plan == "TOGETHER" and reaction != "ANGRY":
+        rel.affinity, rel.trust = min(100, rel.affinity + 5), min(100, rel.trust + 3)
+        per.preferences = {**(per.preferences or {}), "abroad_with_you": where}
+        ls.log(db, user_id, ref, "ABROAD_PARTNER", f"{n} foi morar com você em {where}")
+        return f"{n} foi junto"
+    # sozinho (ou o parceiro recusou ir): a briga depende do que ele sentia
+    drop, cut_p = (25, 0.50) if reaction == "ANGRY" else (20, 0.35) if reaction == "WANTS_TO_GO" else (10, 0.15)
+    if plan == "TOGETHER":
+        drop, cut_p = 15, 0.30                      # insistiu para ele ir e ele não quis
+    rel.affinity, rel.trust = max(0, rel.affinity - drop), max(0, rel.trust - drop // 2)
+    if hash01("abroad-partner-cut", user_id, rel.id, ref.isoformat()) < cut_p or rel.affinity < 15:
+        rel.stage, rel.ended_month = "ENDED", ref
+        ls.log(db, user_id, ref, "ABROAD_BREAKUP", f"{n} terminou com você por causa da sua ida para {where}")
+        return f"{n} terminou o relacionamento"
+    ls.log(db, user_id, ref, "ABROAD_STRAIN", f"{n} ficou magoado(a) com a sua ida para {where} (afinidade −{drop})")
+    return f"{n} ficou magoado(a) (afinidade −{drop})"
+
+
+def move_abroad(db: Session, user_id: int, month: SimMonth, code: str, partner_plan: str | None = None) -> dict:
     budget_service.require_open(month)
     code = code.upper()
     if code == cr.HOME:
@@ -176,14 +224,73 @@ def move_abroad(db: Session, user_id: int, month: SimMonth, code: str) -> dict:
     if active_exchange(db, user_id):
         raise ConflictError("termine o intercâmbio antes de mudar de país")
     ref = month.ref_month
+    hp = household_partner(db, user_id)
+    reaction = partner_reaction(db, user_id, ref, hp[0], hp[1], code) if hp else None
+    if hp and partner_plan is None:                    # quem mora com você opina antes: a decisão é sua
+        return {"needs_partner_decision": True, "country": code,
+                "partner": {"person_id": hp[1].id, "name": hp[1].name, "stage": hp[0].stage, "reaction": reaction, "message": _partner_text(hp[1], reaction)},
+                "plans": list(PARTNER_PLANS)}
+    if partner_plan is not None and partner_plan not in PARTNER_PLANS:
+        raise FinanceError("escolha ir junto ou ir sozinho")
     ended = _leave_brazil_jobs(db, user_id, ref)
     pre = upfront_brl(db, user_id, code, ref)
     p.country, p.abroad_since = code, ref
     ls.log(db, user_id, ref, "MOVE_ABROAD", f"Você se mudou para {c.name}" + (f"; largou os empregos presenciais: {', '.join(ended)}" if ended else ""))
-    out = reactions(db, user_id, ref, temporary=False, where=f"mudança para {c.name}")
+    out = []
+    if hp:
+        out.append(_apply_partner_plan(db, user_id, ref, hp[0], hp[1], reaction, partner_plan, c.name))
+    out += reactions(db, user_id, ref, temporary=False, where=f"mudança para {c.name}", skip={hp[0].id} if hp else frozenset())
     db.flush()
     ls.sync_month(db, user_id, month)
     return {"country": code, "upfront": pre, "ended_jobs": ended, "reactions": out}
+
+
+# ------------------------------------------------------------------ viagem de lazer com quem você ama
+TRIP_BASE_BRL = D("1800")           # por pessoa, para um país com custo de vida igual ao do Brasil
+TRIP_DOMESTIC_BRL = D("1200")
+
+
+def trip_quote(code: str, people: int) -> Decimal:
+    code = code.upper()
+    base = TRIP_DOMESTIC_BRL if code == cr.HOME else TRIP_BASE_BRL * D(str(round(cr.get(code).cost_index, 3))) * D("1.6")
+    return quantize_money(base * people)
+
+
+def take_trip(db: Session, user_id: int, month: SimMonth, code: str, companion_ids: list[int]) -> dict:
+    """Viagem curta: você chama pessoas das suas relações. Elas aceitam conforme a afinidade; todo mundo volta mais perto (ou nem tanto)."""
+    from backend.models import FlowKind
+    from backend.services import finance_ledger as fl
+    budget_service.require_open(month)
+    try:
+        c = cr.get(code.upper())
+    except ValueError as e:
+        raise FinanceError(str(e)) from None
+    p = ls.get_profile(db, user_id, lock=True)
+    ref = month.ref_month
+    ids = list(dict.fromkeys(companion_ids))[:4]
+    going, declined = [], []
+    for pid in ids:
+        per = db.get(Person, pid)
+        rel = db.scalar(select(Relationship).where(Relationship.person_id == pid, Relationship.user_id == user_id)) if per else None
+        if per is None or rel is None or per.user_id != user_id or rel.stage == "ENDED" or not per.alive:
+            raise NotFoundError("pessoa não encontrada")
+        if hash01("trip-accept", user_id, pid, ref.isoformat(), code) < 0.35 + rel.affinity / 150:
+            going.append((per, rel))
+        else:
+            declined.append(per.name.split()[0])
+    cost = trip_quote(code, 1 + len(going))
+    p.activity_seq += 1
+    fl.post_entry(db, user_id, kind=FlowKind.EXPENSE, amount=cost, description=f"Viagem para {c.name}" + (f" com {len(going)} acompanhante(s)" if going else ""),
+                  ref_month=ref, entry_date=ref, idempotency_key=f"trip:{p.activity_seq}")
+    ls._hit_mood(p, wellbeing=5 + 2 * len(going), satisfaction=6 + 2 * len(going), social=2 * len(going))
+    for per, rel in going:
+        rel.affinity, rel.trust = min(100, rel.affinity + 6), min(100, rel.trust + 3)
+        rel.last_interaction_month, rel.last_story = ref, f"Viagem para {c.name}"[:200]
+    names = ", ".join(per.name.split()[0] for per, _ in going)
+    ls.log(db, user_id, ref, "TRIP", f"Você viajou para {c.name}" + (f" com {names}" if names else ""))
+    db.flush()
+    ls.sync_month(db, user_id, month)
+    return {"country": c.code if hasattr(c, "code") else code.upper(), "cost": str(cost), "went": [per.name for per, _ in going], "declined": declined}
 
 
 def return_home(db: Session, user_id: int, month: SimMonth) -> dict:

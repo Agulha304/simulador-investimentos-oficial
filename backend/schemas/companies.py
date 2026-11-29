@@ -74,6 +74,18 @@ class HireIn(BaseModel):
     country: str | None = None                          # país onde o funcionário mora (recebe na moeda dele); padrão: o da empresa
 
 
+class HireFriendIn(BaseModel):
+    """Contratar uma pessoa da sua vida (amigo/parente). Quem decide é a afinidade: o servidor recalcula nível e experiência."""
+    person_id: int
+    role: str = Field(min_length=1, max_length=40)
+    salary: Decimal = Pos
+    hours_week: int = Field(ge=20, le=70)
+    schedule: WorkSchedule
+    regime: EmployeeRegime
+    confirm_risk: bool = False
+    idempotency_key: str = Field(min_length=8, max_length=100)
+
+
 class RecruiterHireIn(BaseModel):
     tier: str = Field(min_length=1, max_length=8)                 # BASIC | PRO | ELITE (validado no serviço: 400)
     idempotency_key: str = Field(min_length=8, max_length=100)

@@ -42,6 +42,8 @@ const AchievementsPage = page(() => import("./pages/AchievementsPage"), "Achieve
 const NewGamePage = page(() => import("./pages/NewGamePage"), "NewGamePage");
 const NewTrainingPage = page(() => import("./pages/NewTrainingPage"), "NewTrainingPage");
 const SettingsPage = page(() => import("./pages/SettingsPage"), "SettingsPage");
+const MultiplayerPage = page(() => import("./pages/MultiplayerPage"), "MultiplayerPage");
+const InvitePage = page(() => import("./pages/InvitePage"), "InvitePage");
 const ReportsPage = page(() => import("./pages/ReportsPage"), "ReportsPage");
 
 /** Com o navegador ocioso, baixa os chunks das telas mais usadas (sem recharts) para a primeira navegação ser instantânea. */
@@ -62,6 +64,7 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<AuthPage mode="login" />} />
           <Route path="/cadastro" element={<AuthPage mode="register" />} />
+          <Route path="/convite/:token" element={<InvitePage />} />
           <Route path="/esqueci-senha" element={<ForgotPasswordPage />} />
           <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
           <Route element={<ProtectedRoute />}>
@@ -73,6 +76,7 @@ export default function App() {
               <Route path="aulas" element={<LearnPage />} />
               <Route path="aulas/:id" element={<LessonPage />} />
               <Route path="ranking" element={<RankingPage />} />
+              <Route path="amigos" element={<MultiplayerPage />} />
               <Route path="conquistas" element={<AchievementsPage />} />
               <Route path="configuracoes" element={<SettingsPage />} />
             </Route>
@@ -80,6 +84,7 @@ export default function App() {
             <Route element={<GameLayout />}>
               <Route path="painel" element={<PainelPage />} />
               <Route path="orcamento" element={<BudgetPage />} />
+              <Route path="multiplayer" element={<MultiplayerPage />} />
               <Route path="mercado" element={<MarketPage />} />
               <Route path="renda-fixa" element={<FixedIncomePage />} />
               <Route path="carteira" element={<PortfolioPage />} />

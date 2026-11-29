@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Toast } from "../components/Toast";
 import { fmtBRL } from "../lib/format";
-import { sim, type Abroad, type AbroadCost } from "../services/sim";
+import { sim, type Abroad, type AbroadCost, type MoveResult, type PartnerAsk, type Rel } from "../services/sim";
+import { social } from "../services/social";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Erro inesperado");
 const KIND: Record<string, string> = { IDIOMA: "Idioma", ACADEMICO: "Acadêmico", TECNICO: "Curso técnico", BOLSA: "Bolsa", ESTAGIO: "Estágio" };
@@ -32,6 +33,21 @@ export function WorldPage() {
     setBusy(true); setErr(null); setNote(null);
     try { setNote(ok(await fn())); } catch (x) { setErr(errMsg(x)); } finally { setBusy(false); load(); }
   };
+  const [ask, setAsk] = useState<{ code: string; name: string; partner: PartnerAsk } | null>(null);
+  const [rels, setRels] = useState<Rel[]>([]);
+  const [trip, setTrip] = useState<{ country: string; ids: number[]; quote: string | null }>({ country: "BR", ids: [], quote: null });
+  useEffect(() => { sim.life().then((l) => setRels((l.relationships ?? []).filter((r: Rel) => r.stage !== "ENDED" && r.alive))).catch(() => undefined); }, []);
+  useEffect(() => {
+    social.tripQuote(trip.country, 1 + trip.ids.length).then((q) => setTrip((t) => ({ ...t, quote: q.cost }))).catch(() => undefined);
+  }, [trip.country, trip.ids.length]);
+  const moveText = (name: string, r: MoveResult) => `Você se mudou para ${name}.${r.ended_jobs.length ? ` Largou: ${r.ended_jobs.join(", ")}.` : ""}${r.reactions.length ? ` ${r.reactions.join("; ")}.` : ""}`;
+  const move = async (code: string, name: string, plan?: "TOGETHER" | "ALONE") => {
+    setBusy(true); setErr(null); setNote(null);
+    try {
+      const r = (await sim.lifeMoveAbroad(code, plan)).result;
+      if (r.needs_partner_decision && r.partner) setAsk({ code, name, partner: r.partner }); else { setAsk(null); setNote(moveText(name, r)); }
+    } catch (x) { setErr(errMsg(x)); } finally { setBusy(false); load(); }
+  };
   if (!a) return err ? <div className="alert">{err}</div> : <div className="muted">Carregando…</div>;
   const abroad = a.country !== "BR";
   return (
@@ -48,6 +64,30 @@ export function WorldPage() {
             <div style={{ marginTop: 6 }}><button className="btn danger small" disabled={busy} onClick={() => window.confirm("Interromper o intercâmbio? Você volta ao Brasil sem os pontos.") && void act(sim.lifeExchangeCancel, () => "Intercâmbio interrompido.")}>Interromper e voltar</button></div></div>
             : <div><button className="btn primary small" disabled={busy} onClick={() => window.confirm("Voltar ao Brasil? Os empregos presenciais de lá terminam e a passagem de volta entra no orçamento.") && void act(sim.lifeReturnHome, (r) => `Você voltou ao Brasil (passagem ${fmtBRL((r as { result: { flight_brl: string } }).result.flight_brl)}).`)}>🇧🇷 Voltar para o Brasil</button></div>}
         </> : <span className="muted small">Câmbio e custos dos outros países estão em Economia → Países e câmbio.</span>}
+      </section>
+      {ask && (
+        <section className="card stack">
+          <h2>💬 {ask.partner.name.split(" ")[0]} mora com você</h2>
+          <p>{ask.partner.message}</p>
+          <p className="muted small">{ask.partner.reaction === "ANGRY" ? "Se você for sozinho, a relação pode acabar. Se insistir para ir junto, ele(a) pode recusar." : ask.partner.reaction === "WANTS_TO_GO" ? "Ir sozinho vai magoar bastante." : "Ir sozinho esfria a relação, mas ele(a) entende."}</p>
+          <div className="row-gap">
+            <button className="btn primary small" disabled={busy} onClick={() => void move(ask.code, ask.name, "TOGETHER")}>Ir junto com {ask.partner.name.split(" ")[0]}</button>
+            <button className="btn danger small" disabled={busy} onClick={() => void move(ask.code, ask.name, "ALONE")}>Ir sozinho(a)</button>
+            <button className="btn small ghost" disabled={busy} onClick={() => setAsk(null)}>Desistir de mudar</button></div>
+        </section>)}
+      <section className="card stack">
+        <h2>🧳 Viajar com quem você ama</h2>
+        <p className="muted small">Uma viagem curta de lazer. Chame pessoas das suas relações: elas aceitam conforme a afinidade e vocês voltam mais próximos. O custo é por pessoa que for.</p>
+        <div className="row-gap">
+          <select value={trip.country} onChange={(e) => setTrip({ ...trip, country: e.target.value })}>
+            <option value="BR">🇧🇷 Brasil</option>{a.countries.map((c) => <option key={c.code} value={c.code}>{c.flag} {c.name}</option>)}</select>
+          {trip.quote && <span className="muted small">custo estimado se todos forem: <b>{fmtBRL(trip.quote)}</b></span>}
+        </div>
+        <div className="row-gap">{rels.map((r) => (
+          <label key={r.person_id} className="check"><input type="checkbox" checked={trip.ids.includes(r.person_id)} disabled={!trip.ids.includes(r.person_id) && trip.ids.length >= 4}
+            onChange={(e) => setTrip({ ...trip, ids: e.target.checked ? [...trip.ids, r.person_id] : trip.ids.filter((i) => i !== r.person_id) })} />{r.name.split(" ")[0]}</label>))}
+          {rels.length === 0 && <span className="muted small">Você ainda não tem relações para convidar.</span>}</div>
+        <div><button className="btn primary small" disabled={busy} onClick={() => void act(() => social.trip(trip.country, trip.ids), (r) => { const x = r as { cost: string; went: string[]; declined: string[] }; return `Viagem feita (${fmtBRL(x.cost)}).${x.went.length ? ` Foram com você: ${x.went.join(", ")}.` : " Você foi sozinho(a)."}${x.declined.length ? ` Não puderam ir: ${x.declined.join(", ")}.` : ""}`; })}>Viajar</button></div>
       </section>
       {!abroad && (
         <>
@@ -66,7 +106,7 @@ export function WorldPage() {
             <div key={c.code} className="card stack">
               <b>{c.flag} {c.name}</b><span className="muted small">{c.currency} · idioma: {c.language}</span>
               <Cost c={c.cost} />
-              <div><button className="btn small" disabled={busy} onClick={() => window.confirm(`Mudar para ${c.name}? Relacionamentos podem se afastar ou romper.`) && void act(() => sim.lifeMoveAbroad(c.code), (r) => { const x = (r as { result: { ended_jobs: string[]; reactions: string[] } }).result; return `Você se mudou para ${c.name}.${x.ended_jobs.length ? ` Largou: ${x.ended_jobs.join(", ")}.` : ""}${x.reactions.length ? ` ${x.reactions.join("; ")}.` : ""}`; })}>Mudar para {c.name}</button></div>
+              <div><button className="btn small" disabled={busy} onClick={() => window.confirm(`Mudar para ${c.name}? Relacionamentos podem se afastar ou romper.`) && void move(c.code, c.name)}>Mudar para {c.name}</button></div>
             </div>))}</div>
         </>
       )}

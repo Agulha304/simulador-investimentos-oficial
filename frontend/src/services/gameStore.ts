@@ -18,4 +18,4 @@ export const gameStore = {
 export const useActiveGame = () => useSyncExternalStore(gameStore.subscribe, gameStore.get);
 
 // rotas da CONTA (fora da partida): não enviam X-Game-Id
-export const ACCOUNT_PATHS = ["/games", "/auth", "/learn", "/ranking"];
+export const ACCOUNT_PATHS = ["/games", "/auth", "/learn", "/ranking", "/social"];

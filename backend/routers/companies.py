@@ -404,6 +404,35 @@ def hire(company_id: int, body: s.HireIn, user: CurrentUser, db: DbSession):
     return _run(db, go)
 
 
+@router.post("/{company_id}/hire-friend", response_model=s.HireOut)
+def hire_friend(company_id: int, body: s.HireFriendIn, user: CurrentUser, db: DbSession):
+    """Contrata um amigo (ou parente) da sua vida. Aceita conforme a afinidade; amigo-jogador recebe o salário na partida dele."""
+    def go():
+        month = bs.ensure_setup(db, user.id)
+        res = cs.hire_friend(db, user.id, month, company_id, person_id=body.person_id, role_key=body.role, salary=body.salary, hours_week=body.hours_week,
+                             schedule=body.schedule, regime=body.regime, confirm_risk=body.confirm_risk, idempotency_key=body.idempotency_key)
+        return s.HireOut(accepted=res.accepted, status=res.status, message=res.message, counter_offer=res.counter_offer,
+                         company=_detail(db, cs.get_company(db, user.id, company_id)))
+    return _run(db, go)
+
+
+@router.get("/{company_id}/friends")
+def hireable_friends(company_id: int, user: CurrentUser, db: DbSession):
+    """Pessoas das suas relações que você pode contratar nesta empresa (amigos e parentes) e quem já trabalha nela."""
+    from backend.models import Employee, EmployeeStatus, Person, Relationship
+    from sqlalchemy import select
+    def go():
+        c = cs.get_company(db, user.id, company_id)
+        working = set(db.scalars(select(Employee.person_id).where(Employee.company_id == c.id, Employee.status == EmployeeStatus.ACTIVE, Employee.person_id.is_not(None))))
+        out = []
+        for per, rel in db.execute(select(Person, Relationship).join(Relationship, Relationship.person_id == Person.id)
+                                   .where(Person.user_id == user.id, Person.alive.is_(True), Relationship.stage.in_(cs.FRIEND_STAGES)).order_by(Person.name)):
+            out.append({"person_id": per.id, "name": per.name, "stage": rel.stage, "affinity": rel.affinity, "age": per.age, "occupation": per.occupation,
+                        "player": bool((per.preferences or {}).get("human_world")), "working": per.id in working})
+        return out
+    return _run(db, go)
+
+
 def _report(db: Session, user_id: int, company_id: int, rep: dict) -> s.RecruiterReportOut:
     return s.RecruiterReportOut(**rep, company=_detail(db, cs.get_company(db, user_id, company_id)))
 

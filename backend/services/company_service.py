@@ -311,6 +311,8 @@ def create_company(db: Session, user_id: int, month: SimMonth, *, name: str, seg
     db.flush()
     where = "online" if channel == CompanyChannel.ONLINE else rules.resolve_location(seg, location).label
     _event(db, c, ref, CompanyEventType.CREATED, f"Empresa criada: {seg.label}, {rules.SIZES[size].label}, {where}")
+    from backend.services import multiplayer
+    multiplayer.on_company_created(db, user_id, c)                         # partida multiplayer: concorrência para os outros jogadores
     transfer_in(db, c, ref, owner_part + extra, key=f"company:{c.id}:capital:initial")
     for inv, amount in parts:
         person = db.get(Person, inv.person_id)
@@ -527,6 +529,56 @@ def hire(db: Session, user_id: int, month: SimMonth, company_id: int, *, candida
     _create_employee(db, c, cand, role, salary, hours_week, schedule, regime, ref, work_mode=work_mode, country=country)
     _block(db, c, cand, ref, "HIRED")
     return HireResult("ACCEPTED", offer.message)
+
+
+FRIEND_STAGES = ("FRIEND", "FAMILY", "DATING", "COHABITING", "MARRIED")
+FRIEND_HIRE_DISCOUNT = D("0.5")         # amigo cobra metade do custo de contratação
+FRIEND_MIN_AFFINITY = 40
+
+
+def hire_friend(db: Session, user_id: int, month: SimMonth, company_id: int, *, person_id: int, role_key: str, salary: Decimal,
+                hours_week: int, schedule: WorkSchedule, regime: EmployeeRegime, idempotency_key: str, confirm_risk: bool = False) -> HireResult:
+    """Contrata uma pessoa da sua vida (amigo, parente...). O candidato é a própria pessoa: aceita se a afinidade for boa. Amigo que é
+    outro JOGADOR (partida multiplayer) recebe o salário na partida dele todo mês."""
+    from backend.models import EmployeeEducation, Person, Relationship
+    require_open(month)
+    c = get_company(db, user_id, company_id, lock=True)
+    _active(c)
+    seg = rules.SEGMENTS[c.segment]
+    ref = month.ref_month
+    per = db.get(Person, person_id)
+    rel = db.scalar(select(Relationship).where(Relationship.person_id == person_id, Relationship.user_id == user_id)) if per else None
+    if per is None or per.user_id != user_id or rel is None or rel.stage not in FRIEND_STAGES or not per.alive:
+        raise NotFoundError("amigo não encontrado")
+    if db.scalar(select(Employee.id).where(Employee.company_id == c.id, Employee.person_id == person_id, Employee.status == EmployeeStatus.ACTIVE)):
+        raise ConflictError(f"{per.name} já trabalha nesta empresa")
+    salary = quantize_money(salary)
+    if salary <= 0 or not team.MIN_WEEK <= hours_week <= team.MAX_WEEK:
+        raise FinanceError(f"informe salário positivo e jornada entre {team.MIN_WEEK} e {team.MAX_WEEK} horas por semana")
+    role = _role(seg, role_key, c.size)
+    hire_key = f"co:{c.id}:hirefriend:{idempotency_key}"
+    if _replayed(db, hire_key):
+        return HireResult("ACCEPTED", f"{per.name}: contratação já registrada.")
+    _check_staff_cap(db, c)
+    if rel.affinity < FRIEND_MIN_AFFINITY:
+        return HireResult("REFUSED", f"{per.name} agradeceu, mas prefere não misturar amizade e trabalho.")
+    cost = quantize_money(salary * rules.HIRING_COST_MONTHS * FRIEND_HIRE_DISCOUNT)
+    balance = cash(db, c)
+    if balance < cost:
+        raise FinanceError(f"a empresa não tem caixa para o custo de contratação ({cost}); caixa atual: {balance}")
+    obligations = monthly_obligations(db, c) + rules.payroll_cost(salary, regime)
+    months_cover = (balance - cost) / obligations if obligations > 0 else D(99)
+    if months_cover < 2 and not confirm_risk:
+        raise ConflictError(f"RISCO: após contratar, o caixa cobre apenas {months_cover:.1f} mês(es) de custos fixos e folha. Confirme para contratar assim mesmo.")
+    exp = max(0, (per.age - 20) // 2)
+    level = EmployeeLevel.JUNIOR if exp < 3 else EmployeeLevel.MID if exp < 8 else EmployeeLevel.SENIOR
+    cand = team.Candidate(id=f"friend-{per.id}", role=role.key, regime=regime, name=per.name, education=EmployeeEducation.MEDIO, experience_years=exp,
+                          level=level, asking_salary=salary, hours_week=hours_week, schedule=schedule, flex=0.0, competing=False)
+    _post(db, c, ref, kind=FlowKind.EXPENSE, amount=cost, desc=f"Custo de contratação (amigo): {role.label} ({per.name})", line="HIRING", key=hire_key)
+    e = _create_employee(db, c, cand, role, salary, hours_week, schedule, regime, ref, via=" (amigo)")
+    e.person_id = per.id
+    rel.affinity = min(100, rel.affinity + 3)
+    return HireResult("ACCEPTED", f"{per.name} aceitou trabalhar com você.")
 
 
 def _create_employee(db: Session, c: Company, cand: team.Candidate, role: rules.Role, salary: Decimal, hours_week: int,
@@ -1476,6 +1528,8 @@ def _process_company(db: Session, c: Company, month: SimMonth) -> CompanyMonth:
     payroll = quantize_money(sum((cw.emp_cost(db, c, e, ref) for e in staff), ZERO))
     _post(db, c, ref, kind=FlowKind.EXPENSE, amount=payroll, desc=f"Folha de pagamento ({len(staff)} funcionários; CLT 2x, PJ 1x)", line="PAYROLL", key=f"{k}:payroll", overdraft=True)
     payroll_staff = payroll
+    from backend.services import multiplayer
+    multiplayer.pay_friend_employees(db, c, ref, staff)                    # amigo-jogador recebe o salário na partida dele
     fine = rules.compliance_fine(seg, missing, c.size) if irregular else ZERO
     if in_grace:
         labels = ", ".join(seg.role(r).label for r in missing)

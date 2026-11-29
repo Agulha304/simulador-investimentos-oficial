@@ -93,6 +93,7 @@ class Employee(Base):
     work_mode: Mapped[str] = mapped_column(String(6), default="ONSITE", server_default="ONSITE")   # ONSITE | REMOTE
     country: Mapped[str] = mapped_column(String(2), default="BR", server_default="BR")             # país onde mora/recebe (salário na moeda dele)
     lawsuit_history: Mapped[int] = mapped_column(Integer, default=0, server_default="0")    # nº de processos trabalhistas anteriores (0..3)
+    person_id: Mapped[int | None] = mapped_column(Integer)                                   # amigo (Person) contratado; None = candidato do mercado
 
 
 class CandidateBlock(Base):

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { StatCard } from "../components/StatCard";
 import { ArtistTab } from "../components/ArtistTab";
 import { PoliticsTab } from "../components/PoliticsTab";
+import { LawsuitPanel } from "../components/LawsuitPanel";
 import { Toast } from "../components/Toast";
 import { fmtBRL, fmtMonth } from "../lib/format";
 import { sim, type CareerHub, type Gig, type HubApplication, type HubJob, type JobOffer } from "../services/sim";
@@ -31,6 +32,7 @@ export function CareerPage() {
         {([["now", "Minha carreira"], ["search", "Procurar emprego"], ["freela", "Freelas"], ["resume", "Currículo"], ["artist", "Artista"], ["politics", "Política"]] as [Tab, string][]).map(([k, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {tab === "now" && <Now c={c} busy={busy} act={act} />}
+      {tab === "now" && <LawsuitPanel onResult={(m) => { setNote(m); sim.career().then(setC).catch(() => undefined); }} />}
       {tab === "search" && <Search c={c} busy={busy} act={act} />}
       {tab === "freela" && <Freela c={c} busy={busy} act={act} />}
       {tab === "resume" && <Resume c={c} busy={busy} act={act} />}

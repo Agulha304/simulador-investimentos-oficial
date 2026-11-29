@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend.config import get_settings
 from backend.core.logging import setup_logging
 from backend.database import SessionLocal, check_connection
-from backend.routers import artist, account, assets, auth, budget, career, companies, debt, invest_plan, distributions, economy, engagement, fixed_income, games, goods, health, life, media, portfolio, progress, trades
+from backend.routers import artist, account, assets, auth, budget, career, companies, debt, invest_plan, distributions, economy, engagement, fixed_income, games, goods, health, life, media, multiplayer, portfolio, progress, trades
 from backend.core.dates import today_br
 from backend.services import fixed_income_catalog, index_data
 from backend.services.asset_catalog import seed_assets
@@ -107,7 +107,7 @@ app.include_router(artist.politics, prefix=API_PREFIX)
 app.include_router(economy.router, prefix=API_PREFIX)
 app.include_router(progress.game_router, prefix=API_PREFIX)
 app.include_router(progress.router, prefix=API_PREFIX)
-for _r in (engagement.performance_router, engagement.ranking_router, engagement.learn_router):
+for _r in (multiplayer.social, multiplayer.router, multiplayer.lawsuit, engagement.performance_router, engagement.ranking_router, engagement.learn_router):
     app.include_router(_r, prefix=API_PREFIX)
 
 
