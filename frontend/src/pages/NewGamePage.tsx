@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { fmtBRL } from "../lib/format";
 import { gameStore } from "../services/gameStore";
 import { sim, type GameInfo, type Scenario } from "../services/sim";
-import { RELATION_LABEL, social, type FriendRow } from "../services/social";
+import { RELATION_LABEL, social, type FriendRow, type MatchRow } from "../services/social";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Erro inesperado");
 const FIELDS = [
@@ -32,15 +32,28 @@ export function NewGamePage() {
   const [scenario, setScenario] = useState("young_pro");
   const [cfg, setCfg] = useState({ cash: "20000", monthly_income: "4000", monthly_expenses: "2000", rent: "1000", age: "28" });
   const [seed, setSeed] = useState("");
+  const [params] = useSearchParams();
+  const inviteId = params.get("convite") ? Number(params.get("convite")) : null;      // convidado: começa uma partida nova, na regra da sala
+  const [invite, setInvite] = useState<MatchRow | null>(null);
   const [multi, setMulti] = useState(false);
+  const [rankMode, setRankMode] = useState<"FREE" | "RANKED">("FREE");
+  const [timeMode, setTimeMode] = useState<"INDEPENDENT" | "SYNC">("INDEPENDENT");
+  const [commander, setCommander] = useState<number | "">("");
   const [friends, setFriends] = useState<FriendRow[]>([]);
   const [picked, setPicked] = useState<Record<number, string>>({});          // amigo convidado -> parentesco inicial
-  useEffect(() => { social.overview().then((o) => setFriends(o.friends)).catch(() => undefined); }, []);
+  useEffect(() => {
+    social.overview().then((o) => {
+      setFriends(o.friends);
+      const m = inviteId ? o.matches.find((x) => x.id === inviteId && x.my_status === "INVITED") : undefined;
+      if (m) { setInvite(m); if (m.rank_mode === "RANKED") setMode("RANKED"); else setMode((cur) => (cur === "RANKED" ? "CAREER" : cur)); }
+    }).catch(() => undefined);
+  }, [inviteId]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { gameStore.set(null); sim.game().then(setInfo).catch((e) => setErr(errMsg(e))); }, []);
 
   const start = async () => {
+    if ((invite?.rank_mode === "RANKED" || (multi && rankMode === "RANKED")) && mode !== "RANKED") { setErr("Partida multiplayer ranqueada exige o modo ranqueado (largada igual para todos): volte ao passo 1 e escolha-o."); return; }
     setBusy(true); setErr(null);
     let created: { id: number; name: string } | null = null;
     try {
@@ -51,9 +64,12 @@ export function NewGamePage() {
       if (mode === "CAREER") body.scenario = scenario;
       else if (mode === "FREE") body.free = { cash: cfg.cash, monthly_income: cfg.monthly_income, monthly_expenses: cfg.monthly_expenses, rent: cfg.rent, age: Number(cfg.age) };
       await sim.gameStart(body);
-      if (multi) {                                             // a partida já existe e começou: falha aqui não a desfaz
+      if (invite) {                                            // aceitar o convite com esta partida NOVA
+        try { await social.matchRespond(invite.id, true, g.id); }
+        catch (e) { window.alert(`A partida foi criada, mas não deu para entrar na sala: ${errMsg(e)}.`); }
+      } else if (multi) {                                      // a partida já existe e começou: falha aqui não a desfaz
         try {
-          const m = await social.matchCreate(name.trim() || "Minha partida", g.id) as { id: number };
+          const m = await social.matchCreate(name.trim() || "Minha partida", g.id, rankMode, timeMode, timeMode === "SYNC" && commander !== "" ? Number(commander) : undefined) as { id: number };
           for (const [fid, rel] of Object.entries(picked)) await social.matchInvite(m.id, Number(fid), rel);
         } catch (e) { window.alert(`A partida foi criada, mas o multiplayer não: ${errMsg(e)}. Você pode tentar de novo na aba Multiplayer.`); }
       }
@@ -100,9 +116,23 @@ export function NewGamePage() {
             <div className="seg compact" style={{ marginTop: 6 }}>
               {([["M", "👨 Masculino"], ["F", "👩 Feminino"], ["N", "🙂 Prefiro não dizer"]] as const).map(([k, l]) => <button key={k} className={gender === k ? "on" : ""} onClick={() => setGender(k)}>{l}</button>)}</div></div>
           <p className="muted small">Você vai conhecer homens e mulheres ao longo da vida.</p>
-          <label className="check"><input type="checkbox" checked={multi} onChange={(e) => setMulti(e.target.checked)} /><b>🤝 Jogar com amigos (multiplayer)</b></label>
-          {multi && (
+          {invite && <div className="notice">🤝 Você vai entrar na partida multiplayer <b>{invite.name}</b> ({invite.rank_mode === "RANKED" ? "ranqueada: todos começam iguais" : "livre"}, {invite.time_mode === "SYNC" ? "tempo junto" : "tempo independente"}). Esta é uma partida nova: quem é convidado começa do zero.</div>}
+          {!invite && <label className="check"><input type="checkbox" checked={multi} onChange={(e) => setMulti(e.target.checked)} /><b>🤝 Jogar com amigos (multiplayer)</b></label>}
+          {!invite && multi && (
             <div className="card stack">
+              <div><span className="muted small">Tipo da partida</span>
+                <div className="seg compact" style={{ marginTop: 6 }}>
+                  <button className={rankMode === "FREE" ? "on" : ""} onClick={() => { setRankMode("FREE"); if (mode === "RANKED") setMode("CAREER"); }}>🎈 Livre</button>
+                  <button className={rankMode === "RANKED" ? "on" : ""} onClick={() => { setRankMode("RANKED"); setMode("RANKED"); }}>🏆 Ranqueada</button></div>
+                <span className="muted small">{rankMode === "RANKED" ? "Todos começam iguais (modo ranqueado) e só o jogador com mais dinheiro entra no ranking." : "Cada um monta o começo do seu jeito e ninguém entra no ranking."}</span></div>
+              <div><span className="muted small">Como o tempo passa</span>
+                <div className="seg compact" style={{ marginTop: 6 }}>
+                  <button className={timeMode === "INDEPENDENT" ? "on" : ""} onClick={() => setTimeMode("INDEPENDENT")}>⏳ Independente</button>
+                  <button className={timeMode === "SYNC" ? "on" : ""} onClick={() => setTimeMode("SYNC")}>⏱ Junto</button></div>
+                <span className="muted small">{timeMode === "INDEPENDENT" ? "Cada jogador passa o mês quando quiser. O que um decide chega ao outro quando ele chegar nesse mês." : "Um jogador comanda a passagem do mês e os outros o acompanham, sempre quase no mesmo mês."}</span>
+                {timeMode === "SYNC" && <label className="stack" style={{ marginTop: 6 }}><span className="muted small">Quem comanda o tempo</span>
+                  <select value={commander} onChange={(e) => setCommander(e.target.value ? Number(e.target.value) : "")}><option value="">Eu</option>
+                    {friends.filter((f) => f.id in picked).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>}</div>
               <span className="muted small">Cada um joga a própria vida, mas vocês se enxergam: empresas concorrentes, bolsa e bens à venda. Escolha quem convidar e como cada um começa na sua vida. Dá para convidar mais gente depois, na aba Multiplayer.</span>
               {friends.length === 0 ? <span className="muted small">Você ainda não tem amigos no jogo. Crie a partida e adicione amigos na aba Multiplayer (por nome ou link); depois é só convidá-los.</span>
                 : friends.map((f) => (

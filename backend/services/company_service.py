@@ -218,7 +218,8 @@ def _run_marketing(db: Session, c: Company, seg: rules.Segment, ref: date, k: st
                f"(chance era {round(res.chance * 100)}%)")
         return False
     if c.marketing_until is None or c.marketing_until <= ref:       # campanha manual mais longa em curso: mantém a dela
-        c.marketing_boost = D(str(res.boost))
+        from backend.services import social_service
+        c.marketing_boost = D(str(round(res.boost * social_service.factor_of(db, c.user_id), 4)))      # a sua imagem na campanha: carisma rende mais
         c.marketing_until = ref
     c.relevance = D(str(round(min(100.0, float(c.relevance) + res.relevance * (1 - float(c.relevance) / 100)), 2)))
     _event(db, c, ref, CompanyEventType.SETTINGS, f"Campanha do marketeiro {'VIRAL' if res.outcome == 'VIRAL' else 'deu certo'}: "

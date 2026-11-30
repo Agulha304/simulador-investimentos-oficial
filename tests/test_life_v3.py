@@ -158,7 +158,7 @@ def test_age_is_shown_and_increases_on_each_anniversary_with_everyone_aging(clie
     _advance(client, h, 12)
     j2 = client.get(L, headers=h).json()
     assert j2["character"]["age_years"] == age0 + 1
-    assert all(x["age"] == ages0[x["person_id"]] + 1 for x in j2["relationships"])
+    assert all(x["age"] == ages0[x["person_id"]] + 1 for x in j2["relationships"] if x["person_id"] in ages0)      # quem se interessou por você no caminho é gente nova
     assert any(x["kind"] == "BIRTHDAY" for x in j2["history"])
 
 

@@ -96,12 +96,19 @@ EMPLOYERS = ("Grupo Horizonte", "Casa Nova", "Mercado Bom Preço", "Rede Vida", 
              "Loja do Bairro", "Supermercados Estrela", "Agência Pixel", "Instituto Futuro", "Ótica Visão")
 
 # cursos: key -> (nome, área, meses, custo/mês, horas/mês, pontos no currículo)
+# carisma por mês de curso (e +10 ao concluir): quem estuda a se comunicar fica mais carismático
+CHARISMA_COURSES = {"comunicacao": 6, "networking": 8, "teatro": 8, "atendimento": 4, "vendas": 4}
+# áreas de trabalho que exercitam o carisma todo mês
+CHARISMA_FIELDS = {"comercio": 2, "artes": 2, "educacao": 1, "direito": 1}
+
 COURSES = {
     "ingles": ("Inglês intermediário", "geral", 8, 220, 12, 8),
     "excel": ("Excel e planilhas", "geral", 2, 180, 10, 5),
     "comunicacao": ("Comunicação e oratória", "geral", 3, 160, 8, 5),
     "informatica": ("Informática básica", "geral", 2, 90, 8, 4),
     "gestao_tempo": ("Gestão do tempo e produtividade", "geral", 1, 120, 6, 3),
+    "networking": ("Networking e inteligência emocional", "geral", 3, 150, 8, 4),
+    "teatro": ("Teatro e improviso", "artes", 4, 180, 8, 6),
     "python": ("Programação em Python", "tecnologia", 6, 260, 16, 14),
     "web": ("Desenvolvimento web", "tecnologia", 8, 280, 18, 16),
     "dados": ("Análise de dados", "tecnologia", 6, 300, 16, 15),

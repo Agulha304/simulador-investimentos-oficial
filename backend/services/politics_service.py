@@ -214,7 +214,8 @@ def estimate(db: Session, user_id: int, p, office: str, ed: date, spent: float, 
     base = min(P.INITIAL_CAP, P.INITIAL_CAP * (pop ** 0.8) * P.OFFICE_DIFFICULTY[office])
     quality = 0.45 + 0.30 * _fit(st.get("proposals", []), mood, ideology) + 0.15 * _ideo_fit(ideology, mood) * (1 - 0.12 * abs(ideology - party[1]) / 2) + 0.10 * party[2]
     credibility = 0.30 + 0.70 * (pop ** 0.5)
-    power = 0.42 * min(1.0, momentum / 100) + 0.30 * min(1.0, spent / cost) + 0.12 * marketer
+    from backend.services import social_service
+    power = (0.42 * min(1.0, momentum / 100) + 0.30 * min(1.0, spent / cost) + 0.12 * marketer) * social_service.factor_of(db, user_id)     # carisma rende mais na campanha
     boost = power * quality * credibility * (1 - 0.55 * rival) + (0.05 * min(1.0, power) if seats > 1 else 0.0)
     prob = max(0.0, min(0.95, base + boost))
     return {"score": round(power, 3), "win_chance": round(prob, 3), "base_chance": round(base, 3), "mood_lean": mood["lean"], "popularity": round(pop * 100, 1)}

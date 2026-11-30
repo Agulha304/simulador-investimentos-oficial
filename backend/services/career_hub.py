@@ -493,6 +493,10 @@ def process_month(db: Session, p: LifeProfile, ref: date) -> None:
         if e.start_month > ref:
             continue
         e.progress += 1
+        cx = H.CHARISMA_COURSES.get(e.key, 0)
+        if cx:
+            from backend.services import social_service
+            social_service.add_xp(p, cx + (10 if e.progress >= e.months_total else 0))
         if e.progress >= e.months_total:
             e.status, e.end_month = "DONE", ref
             p.satisfaction = ls._clamp(p.satisfaction + 3)
@@ -505,6 +509,9 @@ def process_month(db: Session, p: LifeProfile, ref: date) -> None:
             plan = plan or j.health_plan
     if plan:
         p.health = ls._clamp(p.health + 1)                                      # plano de saúde do emprego
+    from backend.services import social_service
+    for j in active_jobs(db, p.user_id, ref):                                   # trabalhar com gente (vendas, arte, aulas, advocacia) dá carisma
+        social_service.add_xp(p, H.CHARISMA_FIELDS.get(j.field, 0))
     if active_jobs(db, p.user_id, ref):                                         # trabalhar muito gera mérito; trabalhar pouco, não
         add_merit(p, {"INTENSE": 12, "NORMAL": 2, "REDUCED": -4}.get(p.work_level, 0))
     p.fgts_release = ZERO

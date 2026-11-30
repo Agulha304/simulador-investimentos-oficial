@@ -1,31 +1,28 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { Toast } from "../components/Toast";
 import { fmtBRL } from "../lib/format";
-import { sim } from "../services/sim";
 import { useActiveGame } from "../services/gameStore";
 import { RELATION_LABEL, social, type MatchRow, type MpState, type SearchRow, type SocialOverview } from "../services/social";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Erro inesperado");
-type MyGame = { id: number; name: string };
 
 /** Multiplayer: amigos (busca por nome ou link), partidas entre amigos, bolsa das empresas dos jogadores e bens à venda. */
 export function MultiplayerPage() {
+  const nav = useNavigate();
   const active = useActiveGame();
   const [ov, setOv] = useState<SocialOverview | null>(null);
   const [st, setSt] = useState<MpState | null>(null);
-  const [games, setGames] = useState<MyGame[]>([]);
   const [q, setQ] = useState("");
   const [found, setFound] = useState<SearchRow[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [rel, setRel] = useState<Record<number, string>>({});
-  const [joinGame, setJoinGame] = useState<Record<number, number>>({});
   const [qty, setQty] = useState<Record<number, string>>({});
   const [offer, setOffer] = useState({ good: "", price: "" });
   const load = useCallback(() => {
     social.overview().then(setOv).catch((x) => setErr(errMsg(x)));
-    sim.hub().then((h) => setGames(h.games.filter((g) => g.kind === "LIFE" && g.started && !g.ended).map((g) => ({ id: g.id, name: g.name })))).catch(() => undefined);
     if (active) social.state().then(setSt).catch(() => setSt(null)); else setSt(null);
   }, [active]);
   useEffect(() => { load(); }, [load]);
@@ -45,6 +42,7 @@ export function MultiplayerPage() {
   const invited = ov.matches.filter((m) => m.my_status === "INVITED");
   return (
     <div className="page">
+      <Link to="/" className="back">⬅ Voltar para a tela inicial</Link>
       <header className="page-head"><div><h1>🤝 Multiplayer e amigos</h1>
         <p className="muted">Convide amigos para jogar com você. Cada um joga a própria vida, mas vocês se enxergam: empresas concorrentes, ações na bolsa e bens à venda entre jogadores.</p></div></header>
       {err && <div className="alert">{err}</div>}
@@ -78,12 +76,12 @@ export function MultiplayerPage() {
         <section className="card stack"><h2>📨 Convites para jogar</h2>
           {invited.map((m: MatchRow) => (
             <div key={m.id} className="stack">
-              <span><b>{m.host}</b> chamou você para a partida <b>{m.name}</b>{m.relation !== "NONE" ? <> como <b>{RELATION_LABEL[m.relation]?.toLowerCase()}</b> dele(a)</> : null}.</span>
-              {games.length === 0 ? <span className="muted small">Comece uma partida de vida completa para aceitar.</span> : (
-                <div className="row-gap">
-                  <select value={joinGame[m.id] ?? games[0].id} onChange={(e) => setJoinGame({ ...joinGame, [m.id]: Number(e.target.value) })}>{games.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
-                  <button className="btn primary small" disabled={busy} onClick={() => void act(() => social.matchRespond(m.id, true, joinGame[m.id] ?? games[0].id), "Você entrou na partida!")}>Entrar</button>
-                  <button className="btn small ghost" disabled={busy} onClick={() => void act(() => social.matchRespond(m.id, false), "Convite recusado.")}>Recusar</button></div>)}
+              <span><b>{m.host}</b> chamou você para a partida <b>{m.name}</b>{m.relation !== "NONE" ? <> como <b>{RELATION_LABEL[m.relation]?.toLowerCase()}</b> dele(a)</> : null}.
+                {" "}<span className="chip">{m.rank_mode === "RANKED" ? "🏆 ranqueada" : "🎈 livre"}</span> <span className="chip">{m.time_mode === "SYNC" ? "⏱ tempo junto" : "⏳ tempo independente"}</span></span>
+              <span className="muted small">Quem é convidado começa uma partida nova, do zero: você não pode usar uma partida que já tem.</span>
+              <div className="row-gap">
+                <button className="btn primary small" disabled={busy} onClick={() => nav(`/partida/nova?convite=${m.id}`)}>Aceitar e começar minha partida</button>
+                <button className="btn small ghost" disabled={busy} onClick={() => void act(() => social.matchRespond(m.id, false), "Convite recusado.")}>Recusar</button></div>
             </div>))}
         </section>)}
 
@@ -91,8 +89,8 @@ export function MultiplayerPage() {
         {joined.length === 0 && <p className="muted small">Nenhuma ainda. Ao criar uma nova partida, marque a opção “Jogar com amigos (multiplayer)”.</p>}
         {joined.map((m) => (
           <div key={m.id} className="card stack">
-            <div className="row between"><b>{m.name}</b><button className="link-btn" disabled={busy} onClick={() => window.confirm("Sair desta partida multiplayer?") && void act(() => social.matchLeave(m.id), "Você saiu.")}>sair</button></div>
-            <ul className="list-plain small">{m.members.map((x) => <li key={x.account_id}><span>{x.name}{x.host ? " (anfitrião)" : ""}{x.game_name ? ` — ${x.game_name}` : ""}</span>
+            <div className="row between"><span><b>{m.name}</b> <span className="chip">{m.rank_mode === "RANKED" ? "🏆 ranqueada: só o mais rico entra no ranking" : "🎈 livre: ninguém entra no ranking"}</span> <span className="chip">{m.time_mode === "SYNC" ? "⏱ tempo junto" : "⏳ tempo independente"}</span></span><button className="link-btn" disabled={busy} onClick={() => window.confirm("Sair desta partida multiplayer?") && void act(() => social.matchLeave(m.id), "Você saiu.")}>sair</button></div>
+            <ul className="list-plain small">{m.members.map((x) => <li key={x.account_id}><span>{x.name}{x.host ? " (anfitrião)" : ""}{x.game_name ? ` — ${x.game_name}` : ""}{x.month ? ` · mês ${x.month.slice(0, 7).split("-").reverse().join("/")}` : ""}{x.commander ? " · ⏱ comanda o tempo" : ""}</span>
               <span className="chip">{x.status === "INVITED" ? "convidado" : x.relation !== "NONE" ? RELATION_LABEL[x.relation] : "amigo"}</span></li>)}</ul>
             {m.i_am_host && (
               <div className="row-gap">
@@ -113,6 +111,19 @@ export function MultiplayerPage() {
         <p className="muted small">Esta partida não está em um multiplayer. Crie uma nova partida com a opção multiplayer, ou aceite um convite acima com esta vida.</p>
       ) : st && (<>
         <section className="card stack"><h2>📈 Bolsa dos jogadores</h2>
+          {st.players.length > 0 && (
+            <div className="stack"><h3>👥 Jogadores da partida</h3>
+              {st.players.map((pl) => (
+                <div key={pl.game_id} className="row between"><span>{pl.name}{pl.month ? ` · mês ${pl.month.slice(0, 7).split("-").reverse().join("/")}` : ""} <span className="chip">{pl.stage === "FRIEND" ? "amigo" : pl.stage === "DATING" ? "namorando" : pl.stage === "MARRIED" ? "casados" : pl.stage === "COHABITING" ? "moram juntos" : pl.stage === "FAMILY" ? "família" : pl.stage === "ENDED" ? "amizade encerrada" : (pl.stage ?? "")}</span></span>
+                  {pl.person_id != null && <span className="row-gap">
+                    {(pl.stage === "ENDED" || pl.stage === "ACQUAINTANCE") && <button className="btn small ghost" disabled={busy} onClick={() => void act(() => social.propose(pl.person_id!, "FRIEND"), "Pedido de amizade enviado.")}>Pedir amizade</button>}
+                    {pl.stage === "FRIEND" && <button className="btn small ghost" disabled={busy} onClick={() => void act(() => social.propose(pl.person_id!, "DATING"), "Pedido de namoro enviado.")}>💌 Pedir em namoro</button>}
+                    {(pl.stage === "DATING" || pl.stage === "COHABITING") && <button className="btn small ghost" disabled={busy} onClick={() => void act(() => social.propose(pl.person_id!, "MARRIED"), "Pedido de casamento enviado.")}>💍 Pedir em casamento</button>}
+                    {pl.stage && !["ENDED", "FAMILY"].includes(pl.stage) && <button className="btn small danger" disabled={busy} onClick={() => window.confirm(`Encerrar a relação com ${pl.name}?`) && void act(() => social.endRelation(pl.person_id!), "Relação encerrada.")}>💔 Encerrar amizade</button>}
+                  </span>}
+                </div>))}
+              <p className="muted small">Os pedidos chegam para o outro jogador no mês em que você está: se ele estiver atrasado no tempo, só vê quando chegar lá.</p>
+            </div>)}
           <p className="muted small">Empresas de capital aberto dos outros jogadores de <b>{st.match}</b> ({st.players.map((p) => p.name).join(", ")}). Suas ações valem {fmtBRL(st.holdings_value)}.</p>
           {st.market.length === 0 ? <p className="muted small">Nenhuma empresa listada ainda. Quando alguém abrir o capital, ela aparece aqui.</p> : (
             <div className="table-wrap"><table><thead><tr><th>Ação</th><th>Empresa</th><th>Dono</th><th className="r">Preço</th><th className="r">Disponível</th><th className="r">Minhas</th><th /></tr></thead>

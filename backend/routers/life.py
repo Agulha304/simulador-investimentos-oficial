@@ -139,7 +139,7 @@ def _overview(db: Session, user_id: int) -> dict:
         "character": {"name": p.name, "age_years": p.age_years, "gender": p.gender, "interested_in": p.interested_in},
         "career": _career_out(db, user_id, p, month),
         "attributes": {"popularity": _popularity(db, user_id), "study": round(float(p.study or 0), 1), "study_hours_day": float(p.study_hours_day or 0), "health": p.health, "wellbeing": p.wellbeing, "quality": p.quality, "satisfaction": p.satisfaction,
-                       "social": p.social, "financial_stability": stability, "free_hours_left": ls.free_hours(p) - p.hours_used,
+                       "social": p.social, "charisma": p.charisma, "financial_stability": stability, "free_hours_left": ls.free_hours(p) - p.hours_used,
                        "free_hours_total": ls.free_hours(p)},
         "choices": {k: getattr(p, k) for k in R.LEVELS},
         "options": {k: list(v) for k, v in R.LEVELS.items()},

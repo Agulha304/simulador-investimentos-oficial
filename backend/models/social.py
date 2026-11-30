@@ -41,6 +41,9 @@ class Match(Base):
     host_account_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(60))
     status: Mapped[str] = mapped_column(String(10), default="ACTIVE")            # ACTIVE | CLOSED
+    rank_mode: Mapped[str] = mapped_column(String(8), default="FREE")            # FREE (livre, fora do ranking) | RANKED (só o mais rico entra)
+    time_mode: Mapped[str] = mapped_column(String(12), default="INDEPENDENT")    # INDEPENDENT (cada um passa o seu tempo) | SYNC (um comanda)
+    commander_account_id: Mapped[int | None] = mapped_column(Integer)            # SYNC: quem comanda a passagem do mês
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

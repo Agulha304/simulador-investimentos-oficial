@@ -16,27 +16,29 @@ S = "/api/social"
 M = "/api/multiplayer"
 
 
-def life(client, h, name="Vida", seed=3):
+def life(client, h, name="Vida", seed=3, mode="CAREER"):
     g = new_game(client, h, "LIFE", name)
     gh_ = gh(h, g)
-    r = client.post("/api/game/start", headers=gh_, json={"mode": "CAREER", "scenario": "young_pro", "seed": seed})
+    body = {"mode": mode, "scenario": "young_pro", "seed": seed} if mode == "CAREER" else {"mode": mode, "seed": seed, "career_field": "comercio"}
+    r = client.post("/api/game/start", headers=gh_, json=body)
     assert r.status_code == 200, r.text
     return g, gh_
 
 
-def setup_match(client, auth_headers, relation="NONE"):
+def setup_match(client, auth_headers, relation="NONE", rank_mode="FREE", time_mode="INDEPENDENT", commander=None, mode="CAREER"):
     bia = second_user(client)
     bia_id = client.get(f"{S}/search?q=Bia", headers=auth_headers).json()[0]["id"]
     assert client.post(f"{S}/friends/request", headers=auth_headers, json={"user_id": bia_id}).status_code == 200
     fid = client.get(f"{S}/overview", headers=bia).json()["incoming"][0]["friendship_id"]
     assert client.post(f"{S}/friends/{fid}/respond", headers=bia, json={"accept": True}).status_code == 200
-    g1, h1 = life(client, auth_headers, "Ana")
-    g2, h2 = life(client, bia, "Bia", seed=5)
-    r = client.post(f"{S}/matches", headers=auth_headers, json={"name": "Sala", "game_id": g1["id"]})
+    g1, h1 = life(client, auth_headers, "Ana", mode=mode)
+    r = client.post(f"{S}/matches", headers=auth_headers, json={"name": "Sala", "game_id": g1["id"], "rank_mode": rank_mode, "time_mode": time_mode,
+                                                                "commander_id": bia_id if commander == "guest" else None})
     assert r.status_code == 200, r.text
     mid = r.json()["id"]
     r = client.post(f"{S}/matches/{mid}/invite", headers=auth_headers, json={"friend_id": bia_id, "relation": relation})
     assert r.status_code == 200, r.text
+    g2, h2 = life(client, bia, "Bia", seed=5, mode=mode)               # quem é convidado começa uma partida NOVA
     r = client.post(f"{S}/matches/{mid}/respond", headers=bia, json={"accept": True, "game_id": g2["id"]})
     assert r.status_code == 200, r.text
     return {"mid": mid, "a": auth_headers, "b": bia, "ga": g1, "gb": g2, "ha": h1, "hb": h2, "bia_id": bia_id}
@@ -381,3 +383,241 @@ def test_trip_with_relations_costs_more_and_brings_them_closer(client, auth_head
     after = D(client.get("/api/portfolio", headers=h).json()["cash_balance"])
     assert before - after == D(out["cost"])
     assert client.post("/api/life/trip", headers=h, json={"country": "BR", "companion_ids": [999999]}).status_code == 404
+
+
+# ------------------------------------------------------------------ convidado começa do zero / modos / tempo
+def test_invitee_cannot_join_with_an_existing_game(client, auth_headers):
+    bia = second_user(client)
+    bia_id = client.get(f"{S}/search?q=Bia", headers=auth_headers).json()[0]["id"]
+    old, _ = life(client, bia, "Antiga", seed=5)                       # já existia antes do convite
+    client.post(f"{S}/friends/request", headers=auth_headers, json={"user_id": bia_id})
+    client.post(f"{S}/friends/{client.get(f'{S}/overview', headers=bia).json()['incoming'][0]['friendship_id']}/respond", headers=bia, json={"accept": True})
+    g1, _ = life(client, auth_headers)
+    mid = client.post(f"{S}/matches", headers=auth_headers, json={"name": "S", "game_id": g1["id"]}).json()["id"]
+    client.post(f"{S}/matches/{mid}/invite", headers=auth_headers, json={"friend_id": bia_id, "relation": "NONE"})
+    r = client.post(f"{S}/matches/{mid}/respond", headers=bia, json={"accept": True, "game_id": old["id"]})
+    assert r.status_code == 409 and "do zero" in r.json()["detail"]
+    new, _ = life(client, bia, "Nova", seed=6)
+    assert client.post(f"{S}/matches/{mid}/respond", headers=bia, json={"accept": True, "game_id": new["id"]}).status_code == 200
+
+
+def test_ranked_match_requires_ranked_games(client, auth_headers):
+    g, _ = life(client, auth_headers)
+    assert client.post(f"{S}/matches", headers=auth_headers, json={"name": "R", "game_id": g["id"], "rank_mode": "RANKED"}).status_code == 400
+    assert client.post(f"{S}/matches", headers=auth_headers, json={"name": "R", "game_id": g["id"], "rank_mode": "XX"}).status_code == 400
+    r, _ = life(client, auth_headers, "Rank", seed=4, mode="RANKED")
+    assert client.post(f"{S}/matches", headers=auth_headers, json={"name": "R", "game_id": r["id"], "rank_mode": "RANKED"}).status_code == 200
+
+
+def _month(client, h):
+    return client.get("/api/budget/overview", headers=h).json()["month"]["ref_month"][:7]
+
+
+def _close(client, h):
+    return client.post("/api/budget/close", headers=h, json={"ref_month": _month(client, h), "confirm": True})
+
+
+def test_sync_time_commander_and_followers_stay_in_step(client, auth_headers):
+    m = setup_match(client, auth_headers, time_mode="SYNC")                 # a anfitriã comanda
+    r = _close(client, m["hb"])                                             # a convidada não pode passar antes
+    assert r.status_code == 409 and "comanda" in r.json()["detail"]
+    assert _close(client, m["ha"]).status_code == 200                       # a anfitriã passa o mês 1
+    r = _close(client, m["ha"])                                             # e não pode passar o 2º antes da outra
+    assert r.status_code == 409 and "Bia" in r.json()["detail"]
+    assert _close(client, m["hb"]).status_code == 200                       # agora a convidada acompanha
+    assert _close(client, m["ha"]).status_code == 200                       # e a anfitriã segue
+
+
+def test_sync_time_with_a_chosen_commander(client, auth_headers):
+    m = setup_match(client, auth_headers, time_mode="SYNC", commander="guest")
+    assert _close(client, m["ha"]).status_code == 409                       # a Bia comanda
+    assert _close(client, m["hb"]).status_code == 200
+    assert _close(client, m["ha"]).status_code == 200
+
+
+def test_independent_time_lets_each_player_run_alone(client, auth_headers):
+    m = setup_match(client, auth_headers)
+    assert _close(client, m["ha"]).status_code == 200
+    assert _close(client, m["ha"]).status_code == 200
+    ms = client.get(f"{S}/overview", headers=m["a"]).json()["matches"][0]["members"]
+    months = {x["name"]: x["month"] for x in ms}
+    assert months["Ana"] > months["Bia"]
+
+
+# ------------------------------------------------------------------ pedidos, carisma, fim de amizade e ajuda de amigos
+def _worlds(db, m):
+    from backend.models import Game
+    return db.get(Game, m["ga"]["id"]).world_user_id, db.get(Game, m["gb"]["id"]).world_user_id
+
+
+def _human_person(db, world, other_world):
+    return next(p for p in db.scalars(select(Person).where(Person.user_id == world)) if (p.preferences or {}).get("human_world") == other_world)
+
+
+def _pending(client, h):
+    return client.get("/api/economy/decisions", headers=h).json()["pending"]
+
+
+def test_player_proposal_reaches_the_other_only_when_he_gets_to_that_month(client, auth_headers, db):
+    m = setup_match(client, auth_headers)
+    wa, wb = _worlds(db, m)
+    assert _close(client, m["ha"]).status_code == 200                         # Ana está um mês à frente
+    ana_view = _human_person(db, wa, wb)
+    r = client.post(f"{M}/propose", headers=m["ha"], json={"person_id": ana_view.id, "kind": "DATING"})
+    assert r.status_code == 200, r.text
+    assert not any(e["key"] == "pedido_namoro" for e in _pending(client, m["hb"]))      # Bia ainda não chegou nesse mês
+    assert _close(client, m["hb"]).status_code == 200
+    pend = [e for e in _pending(client, m["hb"]) if e["key"] == "pedido_namoro"]
+    assert len(pend) == 1
+    r = client.post(f"/api/economy/events/{pend[0]['id']}/decide", headers=m["hb"], json={"option": "aceitar"})
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    mine = _human_person(db, wb, wa)
+    assert db.scalar(select(Relationship.stage).where(Relationship.person_id == mine.id)) == "DATING"
+    assert db.scalar(select(Relationship.stage).where(Relationship.person_id == ana_view.id)) == "DATING"     # os dois lados mudam
+
+
+def test_refused_proposal_hurts_the_proposer_side(client, auth_headers, db):
+    m = setup_match(client, auth_headers)
+    wa, wb = _worlds(db, m)
+    per = _human_person(db, wa, wb)
+    before = db.scalar(select(Relationship.affinity).where(Relationship.person_id == per.id))
+    assert client.post(f"{M}/propose", headers=m["ha"], json={"person_id": per.id, "kind": "DATING"}).status_code == 200
+    ev = next(e for e in _pending(client, m["hb"]) if e["key"] == "pedido_namoro")
+    assert client.post(f"/api/economy/events/{ev['id']}/decide", headers=m["hb"], json={"option": "recusar"}).status_code == 200
+    db.expire_all()
+    assert db.scalar(select(Relationship.affinity).where(Relationship.person_id == per.id)) < before
+    assert client.post(f"{M}/propose", headers=m["ha"], json={"person_id": per.id, "kind": "MARRIED"}).status_code == 409     # não é namorado
+
+
+def test_ending_a_friendship_with_a_player_ends_it_for_both(client, auth_headers, db):
+    m = setup_match(client, auth_headers)
+    wa, wb = _worlds(db, m)
+    per = _human_person(db, wa, wb)
+    r = client.post(f"/api/life/people/{per.id}/relationship", headers=m["ha"], json={"action": "end"})
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    assert db.scalar(select(Relationship.stage).where(Relationship.person_id == per.id)) == "ENDED"
+    assert db.scalar(select(Relationship.stage).where(Relationship.person_id == _human_person(db, wb, wa).id)) == "ENDED"
+
+
+def test_removing_an_account_friend_ends_the_in_game_friendship(client, auth_headers, db):
+    m = setup_match(client, auth_headers)
+    wa, wb = _worlds(db, m)
+    assert client.delete(f"{S}/friends/{m['bia_id']}", headers=m["a"]).status_code == 200
+    db.expire_all()
+    assert db.scalar(select(Relationship.stage).where(Relationship.person_id == _human_person(db, wa, wb).id)) == "ENDED"
+
+
+def test_charisma_grows_with_company_and_courses_and_shows_up(client, auth_headers, db):
+    from backend.models import Game, LifeProfile
+    g, h = life(client, auth_headers)
+    w = db.get(Game, g["id"]).world_user_id
+    assert client.get("/api/life", headers=h).json()["attributes"]["charisma"] == 30
+    credit(client, h, "100000")
+    rel = db.scalars(select(Person).where(Person.user_id == w, Person.role.is_not(None))).first()
+    for _ in range(3):
+        client.post(f"/api/life/people/{rel.id}/interact", headers=h, json={"key": "conversar"})
+    edu = client.get("/api/career/education", headers=h).json()
+    assert any(c["key"] == "networking" for c in edu["courses"]) and any(c["key"] == "teatro" for c in edu["courses"])
+    r = client.post("/api/career/education/courses", headers=h, json={"key": "networking"})
+    assert r.status_code in (200, 201), r.text
+    for _ in range(3):
+        assert _close(client, h).status_code == 200
+    db.expire_all()
+    p = db.scalar(select(LifeProfile).where(LifeProfile.user_id == w))
+    assert p.charisma_xp >= 24 + 10 and p.charisma > 30                      # 3 meses de curso (8) + conclusão (10)
+    assert client.get("/api/life", headers=h).json()["attributes"]["charisma"] == p.charisma
+
+
+def test_charisma_factor_scales_around_one():
+    from backend.services.social_service import charisma_factor
+    class P:  # noqa: D106
+        def __init__(self, c): self.charisma = c
+    assert charisma_factor(P(30)) == 1.0 and charisma_factor(P(0)) < 1.0 < charisma_factor(P(100))
+
+
+def test_random_requests_and_opportunities_appear_and_can_be_accepted(client, auth_headers, db):
+    from backend.models import Game, LifeProfile
+    from backend.services import social_service
+    g, h = life(client, auth_headers)
+    w = db.get(Game, g["id"]).world_user_id
+    p = db.scalar(select(LifeProfile).where(LifeProfile.user_id == w))
+    p.charisma, p.social = 100, 100
+    db.commit()
+    seen = set()
+    for i in range(120):
+        ref = date(2040 + i // 12, i % 12 + 1, 1)
+        social_service.monthly(db, w, ref)
+        seen |= {e.key for e in db.scalars(select(WorldEvent).where(WorldEvent.user_id == w))}
+        if "pedido_amizade" in seen:
+            break
+    db.commit()
+    assert "pedido_amizade" in seen
+    ev = db.scalars(select(WorldEvent).where(WorldEvent.user_id == w, WorldEvent.key == "pedido_amizade")).first()
+    pid = ev.effects["social_ctx"]["person_id"]
+    assert db.scalar(select(Relationship.stage).where(Relationship.person_id == pid)) == "ACQUAINTANCE"
+    ev.start_month = date(2000, 1, 1)                                         # já vencido: dá para decidir agora
+    db.commit()
+    r = client.post(f"/api/economy/events/{ev.id}/decide", headers=h, json={"option": "aceitar"})
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    assert db.scalar(select(Relationship.stage).where(Relationship.person_id == pid)) == "FRIEND"
+
+
+def test_friend_lawyer_helps_in_a_lawsuit_decision(client, auth_headers, db):
+    from backend.models import Game
+    from backend.services import economy_service
+    g, h = life(client, auth_headers)
+    credit(client, h, "5000000")
+    w = db.get(Game, g["id"]).world_user_id
+    from tests.test_companies import create
+    cid = create(client, h, name="Café", extra="100000").json()["company"]["id"]
+    per = db.scalars(select(Person).where(Person.user_id == w, Person.role == "MOTHER")).first()
+    per.occupation = "Advogada"
+    db.scalar(select(Relationship).where(Relationship.person_id == per.id)).affinity = 100
+    db.commit()
+    ev = economy_service.spawn_company_event(db, db.get(Company, cid), "processo_trabalhista", db.scalar(select(WorldEvent.start_month).limit(1)) or date.today().replace(day=1))
+    db.commit()
+    ev_id = ev.id
+    other = db.scalars(select(Person).where(Person.user_id == w, Person.role == "FATHER")).first()
+    r = client.post(f"{M}/events/{ev_id}/ask-friend", headers=h, json={"person_id": other.id})
+    assert r.status_code == 200 and r.json()["helped"] is False and "não entende" in r.json()["message"]     # o pai não é advogado
+    r = client.post(f"{M}/events/{ev_id}/ask-friend", headers=h, json={"person_id": per.id})
+    assert r.status_code == 200, r.text
+    assert r.json()["helped"] is True and r.json()["free"] is True                                        # mãe advogada: de graça
+    assert client.post(f"{M}/events/{ev_id}/ask-friend", headers=h, json={"person_id": per.id}).status_code == 409
+
+
+def test_friend_lawyer_discounts_my_own_lawsuit(client, auth_headers, db):
+    from backend.models import Game
+    g, h = life(client, auth_headers)
+    credit(client, h, "100000")
+    w = db.get(Game, g["id"]).world_user_id
+    fam = db.scalars(select(Person).where(Person.user_id == w, Person.role == "MOTHER")).first()
+    fam.occupation = "Advogada"
+    db.scalar(select(Relationship).where(Relationship.person_id == fam.id)).affinity = 100
+    jid = _job(db, w, "PJ")
+    r = client.post("/api/lawsuit", headers=h, json={"job_id": jid, "claim": "VINCULO", "friend_lawyer_id": fam.id})
+    assert r.status_code == 200, r.text
+    assert D(r.json()["lawyer_cost"]) == 0
+    jid2 = _job(db, w, "CLT", employer="Outra")
+    other = db.scalars(select(Person).where(Person.user_id == w, Person.role == "FATHER")).first()
+    assert client.post("/api/lawsuit", headers=h, json={"job_id": jid2, "claim": "VERBAS", "friend_lawyer_id": other.id}).status_code == 400
+
+
+def _ranking_names(client, h):
+    return [e["nickname"] for e in client.get("/api/ranking?board=wealth&period=all", headers=h).json()["entries"]]
+
+
+def test_free_multiplayer_gives_nobody_a_ranking_spot(client, auth_headers):
+    m = setup_match(client, auth_headers, mode="RANKED", rank_mode="FREE")
+    assert _ranking_names(client, m["a"]) == []
+
+
+def test_ranked_multiplayer_ranks_only_the_richest(client, auth_headers):
+    m = setup_match(client, auth_headers, mode="RANKED", rank_mode="RANKED")
+    credit(client, m["ha"], "900000")                                          # a anfitriã fica bem mais rica
+    client.get("/api/portfolio", headers=m["ha"])                              # atualiza a foto do patrimônio
+    names = _ranking_names(client, m["a"])
+    assert len(names) == 1

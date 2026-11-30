@@ -410,6 +410,10 @@ def _activate(db: Session, ev: WorldEvent, ref: date) -> None:
         prof = life_service.get_profile(db, ev.user_id, create=False)
         if prof is not None and hash01("meetfx", ev.user_id, ev.id, ref.isoformat()) < meet["prob"]:
             life_service.meet_person(db, prof, ref, where=meet["where"], interest=meet.get("interest"))
+    soc = fx.pop("social", None)
+    if soc:
+        from backend.services import social_service
+        social_service.apply(db, ev, soc, fx.get("social_ctx") or {}, ref)
     if not fx.get("life") and ev.scope in ("USER", "COMPANY"):               # todo acontecimento mexe com o bem-estar e a satisfação
         w, sat = _default_mood(fx)
         prof = life_service.get_profile(db, ev.user_id, create=False)
@@ -567,7 +571,12 @@ def _resolve(db: Session, ev: WorldEvent, option_key: str, month_ref: date, seed
             oneoff.append({"kind": "EXPENSE", "amount": opt.cost, "price_cat": "lazer", "label": f"{opt.label} — {ev.name}"})
     if oneoff:
         fx["oneoff"] = oneoff
-    keep = {k: v for k, v in (ev.effects or {}).items() if k in ("loss", "partner_person_id", "claim_mult")}
+    from backend.services import social_service
+    hf = social_service.helper_factor(ev)
+    co = fx.get("company_oneoff")
+    if hf < 1.0 and co and "dvogado" in str(co.get("label", "")) and "ondena" not in str(co.get("label", "")):
+        fx["company_oneoff"] = {**co, **{k: round(co[k] * hf, 2) for k in ("amount", "payroll_mult") if k in co}}
+    keep = {k: v for k, v in (ev.effects or {}).items() if k in ("loss", "partner_person_id", "claim_mult", "social_ctx", "helper")}
     ev.effects, ev.choice, ev.outcome = {**fx, **keep}, opt.key, chosen.text
     ev.start_month = min(ev.start_month, month_ref)
     ev.end_month = budget_service.shift_month(month_ref, max(chosen.duration, 1) - 1)
@@ -749,6 +758,8 @@ def advance_to_month(db: Session, user_id: int, new_month: SimMonth) -> None:
     # 2) novos eventos aleatórios (probabilidade condicionada ao estado econômico atual)
     _spawn(db, user_id, ref, seed, _macro_view(ws), params.event_frequency)
     ensure_monthly_decision(db, user_id, new_month)                      # a decisão do mês (aparece antes do resumo do fechamento)
+    from backend.services import social_service
+    social_service.monthly(db, user_id, ref)                             # pedidos de amizade/namoro/casamento e oportunidades dos contatos
     shocks = _event_shocks(active_events(db, user_id, ref))
     # 3) motor: crises, regimes, macro, inflação por categoria, câmbio, crédito e fatores de mercado
     ws2, info = engine_world.step(ws, seed, f"{ref.year:04d}-{ref.month:02d}", params, shocks)

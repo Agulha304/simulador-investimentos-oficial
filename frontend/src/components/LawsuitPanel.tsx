@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { fmtBRL } from "../lib/format";
+import { sim, type Rel } from "../services/sim";
 import { social, type LawsuitJob } from "../services/social";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Erro inesperado");
@@ -12,6 +13,9 @@ export function LawsuitPanel({ onResult }: { onResult: (msg: string) => void }) 
   const [claim, setClaim] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [lawyers, setLawyers] = useState<Rel[]>([]);
+  const [lawyer, setLawyer] = useState("");
+  useEffect(() => { sim.life().then((l) => setLawyers((l.relationships ?? []).filter((r: Rel) => r.alive && r.stage !== "ENDED" && /advog/i.test(r.occupation)))).catch(() => undefined); }, []);
   const load = useCallback(() => { social.lawsuitOptions().then(setJobs).catch(() => setJobs([])); }, []);
   useEffect(() => { load(); }, [load]);
   if (jobs.length === 0) return null;
@@ -20,7 +24,7 @@ export function LawsuitPanel({ onResult }: { onResult: (msg: string) => void }) 
     if (!job || !claim) return;
     if (!window.confirm(`Processar ${job.employer}? ${job.active ? "A relação de trabalho termina. " : ""}Você paga advogado e custas se perder.`)) return;
     setBusy(true); setErr(null);
-    try { const r = await social.lawsuitFile(job.job_id, claim); onResult(r.message); setOpen(false); setJobId(null); setClaim(""); }
+    try { const r = await social.lawsuitFile(job.job_id, claim, lawyer ? Number(lawyer) : undefined); onResult(r.message); setOpen(false); setJobId(null); setClaim(""); }
     catch (x) { setErr(errMsg(x)); } finally { setBusy(false); load(); }
   };
   return (
@@ -35,6 +39,9 @@ export function LawsuitPanel({ onResult }: { onResult: (msg: string) => void }) 
           <label key={c.key} className="check"><input type="radio" name="claim" checked={claim === c.key} onChange={() => setClaim(c.key)} />
             <span><b>{c.label}</b> — chance ≈ {c.chance}% · <span className="muted small">{c.hint}</span></span></label>))}
           <span className="muted small">Se ganhar: indenização estimada pelo seu salário ({fmtBRL(job.net)}/mês) menos 20% de advogado. Se perder: R$ 2.500 de advogado e custas.</span></div>}
+        {lawyers.length > 0 && <label className="stack"><span className="muted small">🤝 Amigo advogado (pode ajudar ou cobrar menos, conforme a relação)</span>
+          <select value={lawyer} onChange={(e) => setLawyer(e.target.value)}><option value="">Contratar advogado normalmente</option>
+            {lawyers.map((l) => <option key={l.person_id} value={l.person_id}>{l.name} (afinidade {l.affinity})</option>)}</select></label>}
         <div><button className="btn danger small" disabled={busy || !job || !claim} onClick={() => void file()}>Entrar com o processo</button></div>
       </>)}
     </section>

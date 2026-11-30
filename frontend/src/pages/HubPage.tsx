@@ -46,7 +46,6 @@ export function HubPage() {
       </section>
       {error && <div className="alert">{error}</div>}
       {friendNote && <div className="notice">{friendNote} <Link to="/amigos">Ver amigos e multiplayer →</Link></div>}
-      <p className="small"><Link to="/amigos">🤝 Amigos e multiplayer</Link></p>
 
       <section className="big-cards">
         <Link to="/partida/nova" className="big-card life">

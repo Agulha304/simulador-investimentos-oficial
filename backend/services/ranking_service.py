@@ -99,6 +99,7 @@ def compute(db: Session, board: str, period: str, me_user_id: int, limit: int = 
     ranked = {gp.user_id for gp in db.scalars(select(GameProfile).where(GameProfile.mode == "RANKED"))}      # só o modo ranqueado entra no ranking de patrimônio
 
     rows: list[Row] = []
+    world_of: dict[int, int] = {}                 # id(Row) -> mundo da partida (para filtrar o multiplayer)
     for pid, snap in latest.items():
         user = users.get(pid)
         if user is None:
@@ -115,6 +116,13 @@ def compute(db: Session, board: str, period: str, me_user_id: int, limit: int = 
         start = baseline.get(pid, snap.initial_brl) if days else snap.initial_brl
         gain = snap.wealth_brl - start
         rows.append(Row(owner, snap.wealth_brl, gain, (gain / start * 100).quantize(D("0.01")) if start else D("0.00")))
+        if user.is_game_world:
+            world_of[id(rows[-1])] = user.id
+    if want == "LIFE" and world_of:               # multiplayer: partida livre não ranqueia; na ranqueada só o mais rico entra
+        from backend.services import multiplayer
+        wealth = {w: r.wealth for r in rows for w in [world_of.get(id(r))] if w}
+        blocked = multiplayer.ranking_blocked(db, wealth)
+        rows = [r for r in rows if world_of.get(id(r)) not in blocked]
     best: dict[int, Row] = {}                  # um resultado por conta: o melhor
     for r in rows:
         cur = best.get(r.user.id)

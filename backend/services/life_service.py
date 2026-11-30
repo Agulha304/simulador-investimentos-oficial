@@ -277,7 +277,9 @@ def do_activity(db: Session, user_id: int, month: SimMonth, key: str) -> Activit
         if a.get(attr):
             setattr(p, attr, _clamp(getattr(p, attr) + a[attr]))
     met = None
-    chance = a["meets"] * (0.6 + p.social / 100)
+    from backend.services import social_service
+    social_service.add_xp(p, 2)                                                   # sair e conversar dá carisma
+    chance = a["meets"] * (0.6 + p.social / 100) * social_service.charisma_factor(p)
     if R.hash01("meet", user_id, month.ref_month.isoformat(), p.activity_seq, key) < chance:
         met = meet_person(db, p, month.ref_month, where=f"em: {a['label']}", interest=a.get("interest"))
     db.flush()
@@ -337,6 +339,8 @@ def interact(db: Session, user_id: int, month: SimMonth, person_id: int, key: st
     _bump(r, delta, trust=(1 + (1 if r.interactions_month == 0 else 0)) if delta > 0 else 0)
     r.reaction = {"key": react[1], "text": react[3].format(n=person.name.split()[0]), "delta": delta}
     r.interactions_month += 1
+    from backend.services import social_service
+    social_service.add_xp(p, 1)                                                   # conversar mais dá carisma
     r.last_interaction_month = month.ref_month
     if delta > 0:
         p.social = _clamp(p.social + 1)
@@ -379,6 +383,8 @@ def advance_relationship(db: Session, user_id: int, month: SimMonth, person_id: 
         raise RelationshipRefused(f"{why}. A afinidade com {person.name} diminuiu.")
 
     if action == "end":
+        from backend.services import social_service
+        social_service.mirror_end(db, user_id, person, ref)                 # se for outro jogador, ele também fica sabendo
         was_household = r.stage in R.HOUSEHOLD_STAGES
         r.ended_month = ref
         r.finance_mode = "SEPARATE"
@@ -396,7 +402,7 @@ def advance_relationship(db: Session, user_id: int, month: SimMonth, person_id: 
     if action == "befriend":
         if r.stage != "ACQUAINTANCE":
             raise ConflictError("vocês já são mais do que conhecidos")
-        if r.affinity < 35:
+        if r.affinity < 35 - max(0, p.charisma - 30) // 5:                # carisma abre portas: exige menos intimidade
             refuse(f"{person.name} ainda não tem intimidade suficiente: convivam mais")
         return go("FRIEND", f"{person.name} agora é seu amigo(a)")
     if action == "date":

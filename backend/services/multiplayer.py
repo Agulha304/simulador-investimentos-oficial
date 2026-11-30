@@ -96,6 +96,12 @@ def remove_friend(db: Session, me: int, other_id: int) -> None:
     if f is None:
         raise NotFoundError("amizade não encontrada")
     db.delete(f)
+    for a, b in ((me, other_id), (other_id, me)):          # dentro das partidas, a amizade com esse jogador também acaba
+        for per in db.scalars(select(Person).where(Person.user_id.in_(select(Game.world_user_id).where(Game.account_id == a)))):
+            if (per.preferences or {}).get("human_account_id") == b:
+                r = db.scalar(select(Relationship).where(Relationship.person_id == per.id))
+                if r is not None and r.stage not in ("FAMILY", "ENDED"):
+                    r.stage, r.ended_month = "ENDED", _open_month(db, per.user_id)
     db.flush()
 
 
@@ -164,14 +170,30 @@ def _game_in_match(db: Session, game_id: int) -> bool:
     return db.scalar(select(MatchMember.id).where(MatchMember.game_id == game_id, MatchMember.status == "JOINED")) is not None
 
 
-def create_match(db: Session, host: User, name: str, game_id: int) -> Match:
+RANK_MODES = ("FREE", "RANKED")
+TIME_MODES = ("INDEPENDENT", "SYNC")
+
+
+def _game_mode(db: Session, g: Game) -> str | None:
+    return db.scalar(select(GameProfile.mode).where(GameProfile.user_id == g.world_user_id))
+
+
+def create_match(db: Session, host: User, name: str, game_id: int, rank_mode: str = "FREE", time_mode: str = "INDEPENDENT",
+                 commander_id: int | None = None) -> Match:
     name = (name or "").strip()[:60]
     if not name:
         raise FinanceError("dê um nome à partida multiplayer")
+    if rank_mode not in RANK_MODES or time_mode not in TIME_MODES:
+        raise FinanceError("modo de partida inválido")
     g = _life_game(db, host.id, game_id)
     if _game_in_match(db, g.id):
         raise ConflictError("esta partida já está em um multiplayer")
-    m = Match(host_account_id=host.id, name=name)
+    if rank_mode == "RANKED" and _game_mode(db, g) != "RANKED":
+        raise FinanceError("multiplayer ranqueado exige que todos comecem no modo ranqueado (largada igual)")
+    if commander_id is not None and commander_id != host.id and not are_friends(db, host.id, commander_id):
+        raise FinanceError("quem comanda o tempo precisa ser você ou um amigo seu")
+    m = Match(host_account_id=host.id, name=name, rank_mode=rank_mode, time_mode=time_mode,
+              commander_account_id=(commander_id or host.id) if time_mode == "SYNC" else None)
     db.add(m)
     db.flush()
     db.add(MatchMember(match_id=m.id, account_id=host.id, game_id=g.id, status="JOINED"))
@@ -277,6 +299,10 @@ def respond_invite(db: Session, me: User, match_id: int, accept: bool, game_id: 
     g = _life_game(db, me.id, game_id)
     if _game_in_match(db, g.id):
         raise ConflictError("esta partida já está em um multiplayer")
+    if g.created_at < mem.created_at or db.scalar(select(SimMonth.id).where(SimMonth.user_id == g.world_user_id, SimMonth.status == "CLOSED").limit(1)):
+        raise ConflictError("quem é convidado começa uma partida nova, do zero: não dá para usar uma partida que você já tem")
+    if m.rank_mode == "RANKED" and _game_mode(db, g) != "RANKED":
+        raise FinanceError("esta partida multiplayer é ranqueada: comece no modo ranqueado")
     mem.status, mem.game_id = "JOINED", g.id
     db.flush()
     link_peers(db, m, mem)
@@ -305,9 +331,12 @@ def my_matches(db: Session, me: int) -> list[dict]:
             u = db.get(User, x.account_id)
             g = db.get(Game, x.game_id) if x.game_id else None
             members.append({"account_id": x.account_id, "name": display_name(u), "status": x.status, "relation": x.relation,
-                            "game_name": g.name if g else None, "host": x.account_id == m.host_account_id})
+                            "game_name": g.name if g else None, "host": x.account_id == m.host_account_id,
+                            "month": (_open_month_of(db, g.world_user_id).isoformat() if g and _open_month_of(db, g.world_user_id) else None),
+                            "commander": m.time_mode == "SYNC" and x.account_id == (m.commander_account_id or m.host_account_id)})
         out.append({"id": m.id, "name": m.name, "my_status": mem.status, "my_game_id": mem.game_id, "i_am_host": m.host_account_id == me,
-                    "host": display_name(db.get(User, m.host_account_id)), "relation": mem.relation, "members": members})
+                    "host": display_name(db.get(User, m.host_account_id)), "relation": mem.relation, "members": members,
+                    "rank_mode": m.rank_mode, "time_mode": m.time_mode})
     return out
 
 
@@ -327,6 +356,15 @@ def peer_worlds(db: Session, world_user_id: int) -> list[tuple[Match, MatchMembe
             if o.game_id != g.id:
                 out.append((m, o))
     return out
+
+
+def player_row(db: Session, me_world: int, match: Match, mem: MatchMember) -> dict:
+    """Outro jogador da partida, como pessoa na SUA vida (para pedir namoro/casamento ou encerrar a amizade)."""
+    w = _world_of(db, mem)
+    per = next((x for x in db.scalars(select(Person).where(Person.user_id == me_world)) if (x.preferences or {}).get("human_world") == w), None)
+    rel = db.scalar(select(Relationship).where(Relationship.person_id == per.id)) if per else None
+    return {"name": _owner_name(db, w), "game_id": mem.game_id, "person_id": per.id if per else None, "stage": rel.stage if rel else None,
+            "month": (_open_month_of(db, w).isoformat() if _open_month_of(db, w) else None), "match": match.name}
 
 
 def _owner_name(db: Session, world_user_id: int) -> str:
@@ -565,3 +603,65 @@ def _ensure_job(db: Session, world: int, c: Company, e, ref: date) -> None:
     db.add(CareerJob(user_id=world, title=title, employer=c.name[:80], field="geral", kind=e.regime.value, level=0, net=e.salary,
                      start_month=ref, in_resume=True, country=c.country, work_mode=e.work_mode))
     db.flush()
+
+
+# ------------------------------------------------------------------ tempo da partida
+def _open_month_of(db: Session, world_user_id: int) -> date | None:
+    return db.scalar(select(SimMonth.ref_month).where(SimMonth.user_id == world_user_id, SimMonth.status == "OPEN"))
+
+
+def _ended(db: Session, world_user_id: int) -> bool:
+    return bool(db.scalar(select(GameProfile.ended_reason).where(GameProfile.user_id == world_user_id)))
+
+
+def set_commander(db: Session, host: User, match_id: int, account_id: int) -> Match:
+    m = get_match(db, host.id, match_id)
+    if m.host_account_id != host.id or m.time_mode != "SYNC":
+        raise ConflictError("só o anfitrião muda quem comanda o tempo, e só no modo tempo junto")
+    if db.scalar(select(MatchMember.id).where(MatchMember.match_id == m.id, MatchMember.account_id == account_id, MatchMember.status.in_(("JOINED", "INVITED")))) is None:
+        raise NotFoundError("essa pessoa não está na partida")
+    m.commander_account_id = account_id
+    db.flush()
+    return m
+
+
+def check_month_gate(db: Session, world_user_id: int, ref_month: date) -> None:
+    """Tempo junto: quem comanda só passa o mês quando todos estão no mesmo mês; os outros só passam depois que ele passou."""
+    g = db.scalar(select(Game).where(Game.world_user_id == world_user_id))
+    if g is None:
+        return
+    for mm in db.scalars(select(MatchMember).where(MatchMember.game_id == g.id, MatchMember.status == "JOINED")):
+        m = db.get(Match, mm.match_id)
+        if m.status != "ACTIVE" or m.time_mode != "SYNC":
+            continue
+        cmd_acc = m.commander_account_id or m.host_account_id
+        members = [x for x in _joined(db, m.id) if not _ended(db, db.get(Game, x.game_id).world_user_id)]
+        cmd = next((x for x in members if x.account_id == cmd_acc), None)
+        if cmd is None:
+            continue
+        label = ref_month.strftime("%m/%Y")
+        if mm.account_id == cmd_acc:
+            behind = [display_name(db.get(User, x.account_id)) for x in members if x.id != mm.id
+                      and (_open_month_of(db, db.get(Game, x.game_id).world_user_id) or ref_month) < ref_month]
+            if behind:
+                raise ConflictError(f"Aguarde: {', '.join(behind)} ainda não passou o mês anterior. Quem comanda só avança quando todos estão no mesmo mês.")
+        else:
+            cm = _open_month_of(db, db.get(Game, cmd.game_id).world_user_id)
+            if cm is not None and ref_month >= cm:
+                raise ConflictError(f"{display_name(db.get(User, cmd_acc))}, que comanda o tempo, ainda não passou o mês {label}. Aguarde.")
+
+
+def ranking_blocked(db: Session, wealth_by_world: dict[int, Decimal]) -> set[int]:
+    """Mundos que NÃO entram no ranking por causa do multiplayer: partida livre não ranqueia ninguém; na ranqueada só o mais rico."""
+    blocked: set[int] = set()
+    for g in db.scalars(select(Game).join(MatchMember, MatchMember.game_id == Game.id).where(MatchMember.status == "JOINED")).unique():
+        for mm in db.scalars(select(MatchMember).where(MatchMember.game_id == g.id, MatchMember.status == "JOINED")):
+            m = db.get(Match, mm.match_id)
+            if m.rank_mode == "FREE":
+                blocked.add(g.world_user_id)
+            else:
+                rows = [(x, db.get(Game, x.game_id).world_user_id) for x in _joined(db, m.id)]
+                best = max(rows, key=lambda r: wealth_by_world.get(r[1], Decimal(-1)))[1]
+                if g.world_user_id != best:
+                    blocked.add(g.world_user_id)
+    return blocked

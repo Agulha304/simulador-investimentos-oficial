@@ -52,7 +52,7 @@ def _chance(j: CareerJob, claim: str, ref: date) -> float:
     return min(0.92, base)
 
 
-def sue(db: Session, user_id: int, month: SimMonth, job_id: int, claim: str) -> dict:
+def sue(db: Session, user_id: int, month: SimMonth, job_id: int, claim: str, friend_lawyer_id: int | None = None) -> dict:
     bs.require_open(month)
     claim = (claim or "").upper()
     spec = CLAIMS.get(claim)
@@ -71,11 +71,27 @@ def sue(db: Session, user_id: int, month: SimMonth, job_id: int, claim: str) -> 
     base = quantize_money(j.net * spec[3])
     award = base if won else D(0)
     lawyer = quantize_money(award * WIN_LAWYER_PCT) if won else LOSS_COST
+    friend_note = ""
+    if friend_lawyer_id is not None:                                   # amigo advogado: a relação decide se ajuda e se cobra
+        from backend.models import Person, Relationship
+        per = db.get(Person, friend_lawyer_id)
+        rel = db.scalar(select(Relationship).where(Relationship.person_id == friend_lawyer_id, Relationship.user_id == user_id)) if per else None
+        if per is None or rel is None or per.user_id != user_id or rel.stage == "ENDED":
+            raise NotFoundError("amigo não encontrado")
+        if "advog" not in per.occupation.lower():
+            raise FinanceError(f"{per.name.split()[0]} não é advogado(a)")
+        if hash01("friend-lawyer", user_id, j.id, per.id) < rel.affinity / 100 * 0.95:
+            free = rel.affinity >= 75 or rel.stage in ("FAMILY", "DATING", "COHABITING", "MARRIED")
+            lawyer = D(0) if free else quantize_money(lawyer / 2)
+            friend_note = f" {per.name.split()[0]} te ajudou{' sem cobrar' if free else ' cobrando metade'}."
+        else:
+            friend_note = f" {per.name.split()[0]} não pôde ajudar, e você pagou o advogado normal."
     if won:
         fl.post_entry(db, user_id, kind=FlowKind.INCOME, amount=award, description=f"Indenização trabalhista: {spec[0]} ({j.employer})", ref_month=ref,
                       entry_date=ref, idempotency_key=f"emp-lawsuit:{j.id}:award", capital=True)
-    fl.post_entry(db, user_id, kind=FlowKind.EXPENSE, amount=lawyer, description=f"Advogado e custas do processo contra {j.employer}", ref_month=ref,
-                  entry_date=ref, idempotency_key=f"emp-lawsuit:{j.id}:lawyer", capital=True)
+    if lawyer > 0:
+        fl.post_entry(db, user_id, kind=FlowKind.EXPENSE, amount=lawyer, description=f"Advogado e custas do processo contra {j.employer}", ref_month=ref,
+                      entry_date=ref, idempotency_key=f"emp-lawsuit:{j.id}:lawyer", capital=True)
     if j.end_month is None or j.end_month >= ref:                      # processar o empregador atual encerra a relação de trabalho
         if j.recurring_item_id or j.legacy:
             from backend.services import career_hub
@@ -90,7 +106,7 @@ def sue(db: Session, user_id: int, month: SimMonth, job_id: int, claim: str) -> 
     _notify_employer(db, user_id, j, claim, ref)
     return {"won": won, "claim": claim, "award": str(award), "lawyer_cost": str(lawyer), "net": str(quantize_money(award - lawyer)),
             "message": (f"Você ganhou: {spec[0].lower()}. Indenização {award}, advogado {lawyer}." if won
-                        else f"Você perdeu o processo e pagou {lawyer} de advogado e custas.")}
+                        else f"Você perdeu o processo e pagou {lawyer} de advogado e custas.") + friend_note}
 
 
 def _notify_employer(db: Session, user_id: int, j: CareerJob, claim: str, ref: date) -> None:

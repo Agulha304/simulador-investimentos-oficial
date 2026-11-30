@@ -1,7 +1,7 @@
 // Etapas 4-6: vida pessoal, economia, partida/progressão. Valores monetários chegam como string (Decimal).
 import { request } from "./api";
 
-export interface Attrs { popularity?: number; study?: number; study_hours_day?: number; health: number; wellbeing: number; quality: number; satisfaction: number; social: number; financial_stability: number; free_hours_left: number; free_hours_total: number }
+export interface Attrs { charisma?: number; popularity?: number; study?: number; study_hours_day?: number; health: number; wellbeing: number; quality: number; satisfaction: number; social: number; financial_stability: number; free_hours_left: number; free_hours_total: number }
 export interface Rel {
   role: "MOTHER" | "FATHER" | "BROTHER" | "SISTER" | null; alive: boolean;
   gender: "M" | "F"; compat_bonus: number; finance_label: string; person_id: number; name: string; age: number; personality: string; interests: string[]; occupation: string; income: string;

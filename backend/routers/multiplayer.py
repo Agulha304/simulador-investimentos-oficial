@@ -30,6 +30,13 @@ class TokenIn(BaseModel):
 class MatchIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     game_id: int
+    rank_mode: str = "FREE"                 # FREE | RANKED
+    time_mode: str = "INDEPENDENT"          # INDEPENDENT | SYNC
+    commander_id: int | None = None          # SYNC: conta que comanda a passagem do mês (padrão: anfitrião)
+
+
+class CommanderIn(BaseModel):
+    account_id: int
 
 
 class InviteIn(BaseModel):
@@ -55,6 +62,16 @@ class OfferIn(BaseModel):
 class SueIn(BaseModel):
     job_id: int
     claim: str
+    friend_lawyer_id: int | None = None      # amigo advogado: pode cobrar menos (ou nada) conforme a relação
+
+
+class ProposeIn(BaseModel):
+    person_id: int                            # a pessoa-jogador na SUA vida
+    kind: str                                 # FRIEND | DATING | MARRIED
+
+
+class AskHelpIn(BaseModel):
+    person_id: int
 
 
 # ------------------------------------------------------------------ conta
@@ -105,8 +122,16 @@ def link_open(body: TokenIn, user: AccountUser, db: DbSession):
 @social.post("/matches")
 def match_create(body: MatchIn, user: AccountUser, db: DbSession):
     def go():
-        m = mp.create_match(db, user, body.name, body.game_id)
+        m = mp.create_match(db, user, body.name, body.game_id, body.rank_mode, body.time_mode, body.commander_id)
         return {"id": m.id, "matches": mp.my_matches(db, user.id)}
+    return _run(db, go)
+
+
+@social.put("/matches/{match_id}/commander")
+def match_commander(match_id: int, body: CommanderIn, user: AccountUser, db: DbSession):
+    def go():
+        mp.set_commander(db, user, match_id, body.account_id)
+        return mp.my_matches(db, user.id)
     return _run(db, go)
 
 
@@ -138,7 +163,7 @@ def match_leave(match_id: int, user: AccountUser, db: DbSession):
 def _state(db, user):
     peers = mp.peer_worlds(db, user.id)
     return {"in_match": bool(peers), "match": peers[0][0].name if peers else None,
-            "players": [{"name": mp._owner_name(db, mp._world_of(db, mem)), "game_id": mem.game_id} for _m, mem in peers],
+            "players": [mp.player_row(db, user.id, m, mem) for m, mem in peers],
             "market": mp.market(db, user.id), "offers": mp.offers(db, user.id), "holdings_value": str(mp.holdings_value(db, user.id))}
 
 
@@ -187,6 +212,27 @@ def offer_buy(offer_id: int, user: CurrentUser, db: DbSession):
     return _run(db, go)
 
 
+@router.post("/propose")
+def propose(body: ProposeIn, user: CurrentUser, db: DbSession):
+    """Pede amizade, namoro ou casamento a outro jogador: a decisão chega para ele no MÊS em que você está."""
+    from backend.services import social_service
+    def go():
+        m = bs.ensure_setup(db, user.id)
+        ev = social_service.propose(db, user.id, m, body.person_id, body.kind)
+        return {"event_id": ev.id, "message": "Pedido enviado. Ele(a) vai ver a decisão ao chegar nesse mês."}
+    return _run(db, go)
+
+
+@router.post("/events/{event_id}/ask-friend")
+def ask_friend(event_id: int, body: AskHelpIn, user: CurrentUser, db: DbSession):
+    """Pede ajuda de um amigo numa decisão (ex.: amigo advogado num processo)."""
+    from backend.services import social_service
+    def go():
+        m = bs.ensure_setup(db, user.id)
+        return social_service.ask_friend_help(db, user.id, m, event_id, body.person_id)
+    return _run(db, go)
+
+
 # ------------------------------------------------------------------ processo do funcionário
 @lawsuit.get("/options")
 def lawsuit_options(user: CurrentUser, db: DbSession):
@@ -200,5 +246,5 @@ def lawsuit_options(user: CurrentUser, db: DbSession):
 def lawsuit_file(body: SueIn, user: CurrentUser, db: DbSession):
     def go():
         m = bs.ensure_setup(db, user.id)
-        return lawsuit_svc.sue(db, user.id, m, body.job_id, body.claim)
+        return lawsuit_svc.sue(db, user.id, m, body.job_id, body.claim, body.friend_lawyer_id)
     return _run(db, go)

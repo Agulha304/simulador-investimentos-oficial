@@ -331,6 +331,8 @@ def process_month(db: Session, user_id: int, p, ref: date, seed: int) -> None:
             platform, posted = c["platform"], int(c["posted"])
             luck = hash01("luck", seed, ch.id, ref.isoformat())
             views = AR.month_views(int(c["subs"]), q, posted, d["niche"], platform, tr, d.get("ads", False), d.get("thumbs", False), luck)
+            from backend.services import social_service
+            views = int(round(views * social_service.factor_of(db, user_id)))               # carisma: mais gente assiste
             event = None
             r = hash01("chev", seed, ch.id, ref.isoformat())
             if r < 0.03 and posted > 0:
