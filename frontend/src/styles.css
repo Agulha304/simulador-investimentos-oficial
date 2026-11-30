@@ -494,3 +494,29 @@ img, svg, canvas, video { max-width: 100%; }
   .btn.big { width: 100%; }
   .steps { gap: 5px; }
 }
+
+/* celular, rodada 2: a coluna única não pode crescer com o conteúdo (era isso que empurrava a página para os lados) */
+@media (max-width: 860px) {
+  .game-body { grid-template-columns: minmax(0, 1fr); }
+  .game-main, .hub-main, .page, .game-shell { min-width: 0; max-width: 100%; }
+  .game-top { flex-wrap: wrap; align-items: center; padding: 6px 10px; padding-top: max(6px, env(safe-area-inset-top)); }
+  .game-top .btn { min-height: 34px; padding: 5px 10px; font-size: 13px; }
+  .game-top .exit { order: 1; flex: 0 0 auto; }
+  .game-title { order: 2; flex: 1 1 0; min-width: 0; }
+  .game-date { order: 3; flex: 1 1 100%; justify-content: flex-start; }
+  .game-date .chip { font-size: 12px; padding: 3px 8px; }
+  .game-date .btn.primary { margin-left: auto; }
+}
+
+@media (max-width: 860px) {
+  .hide-sm { display: none; }
+  .friends-link { order: 2; flex: 0 0 auto; margin-left: auto; padding: 5px 10px; }
+  .game-title { order: 2; }
+}
+.friends-link { margin-left: auto; }
+
+@media (max-width: 860px) {
+  .stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .stat-label { font-size: 11px; }
+}
+@media (max-width: 480px) { .stat-grid { grid-template-columns: 1fr; } }
