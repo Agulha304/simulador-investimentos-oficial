@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     # E-mail (redefinição de senha). Sem SMTP_HOST o app só LOGA o link em desenvolvimento (ver services/mailer.py).
     # APP_BASE_URL = endereço PÚBLICO do frontend; o link enviado é ${APP_BASE_URL}/redefinir-senha?token=...
     app_base_url: str = "http://localhost:5173"
+    # Gmail via Google Apps Script (grátis, SEM domínio: o e-mail sai da sua própria conta Gmail; ver docs/DEPLOY.md). Tem prioridade sobre os demais.
+    email_webhook_url: str = ""        # URL "/exec" do app da Web publicado no Google Apps Script
+    email_webhook_secret: str = ""     # senha combinada com o script (SECRET no código do script)
     # Mailgun (API HTTPS: funciona em hospedagens que bloqueiam SMTP, como o plano grátis do Render). Tem prioridade sobre SMTP_*.
     mailgun_api_key: str = ""      # "Private API key" do Mailgun (ou uma Sending API key)
     mailgun_domain: str = ""       # domínio de envio do Mailgun (ex.: sandboxXXXX.mailgun.org ou mg.seudominio.com)

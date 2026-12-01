@@ -117,7 +117,34 @@ for f in media/captions/*.vtt; do npx wrangler r2 object put "simulador-media/ca
 
 ## E-mail de "Esqueci minha senha"
 
-O link de redefinição é enviado pelo **Mailgun** (API HTTPS, funciona no Render grátis) ou, alternativamente, por SMTP. No Render (Environment) configure:
+### Sem domínio: Gmail via Google Apps Script (grátis)
+
+Quem não tem domínio próprio pode enviar pelo **próprio Gmail**, por um mini-programa do Google (Apps Script) que o site chama por HTTPS.
+Funciona no Render grátis (não usa SMTP), qualquer pessoa recebe, e o e-mail sai do seu Gmail (limite do Google: ~100 e-mails/dia em conta pessoal).
+
+1. Em https://script.google.com crie um **Novo projeto** e cole:
+
+```javascript
+const SECRET = "COLE_AQUI_UMA_SENHA_LONGA_E_ALEATORIA";
+function doPost(e) {
+  try {
+    const d = JSON.parse(e.postData.contents);
+    if (d.secret !== SECRET) return out({ ok: false, error: "forbidden" });
+    MailApp.sendEmail({ to: d.to, subject: d.subject, body: d.body, name: d.name || "SimulaInvest" });
+    return out({ ok: true });
+  } catch (err) { return out({ ok: false, error: String(err) }); }
+}
+function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+```
+2. **Implantar > Nova implantação > Tipo: App da Web**; *Executar como*: **Eu**; *Quem pode acessar*: **Qualquer pessoa**. Autorize quando o Google pedir (aviso "app não verificado": Avançado > Acessar). Copie a **URL do app da Web** (termina em `/exec`).
+3. No Render (Environment): `EMAIL_WEBHOOK_URL` = essa URL, `EMAIL_WEBHOOK_SECRET` = a mesma senha do `SECRET` do script, e `APP_BASE_URL` = endereço público do site.
+4. Ao mudar o código do script, é preciso **Implantar > Gerenciar implantações > editar > Nova versão**. A URL continua a mesma.
+
+Com `EMAIL_WEBHOOK_URL` e `EMAIL_WEBHOOK_SECRET` preenchidos, este método tem prioridade sobre Mailgun e SMTP.
+
+---
+
+O link de redefinição também pode ser enviado pelo **Mailgun** (API HTTPS, funciona no Render grátis) ou, alternativamente, por SMTP. No Render (Environment) configure:
 
 | Variável | Exemplo | Observação |
 |---|---|---|

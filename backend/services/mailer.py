@@ -1,5 +1,6 @@
 """Envio de e-mail (hoje só a redefinição de senha), com dois backends:
 
+- AppsScriptMailer: Gmail via Google Apps Script (EMAIL_WEBHOOK_URL + EMAIL_WEBHOOK_SECRET): grátis e sem domínio; tem prioridade.
 - MailgunMailer: API HTTPS do Mailgun (MAILGUN_API_KEY + MAILGUN_DOMAIN); tem prioridade.
 - SmtpMailer: smtplib (STARTTLS na porta 587, SSL direto na 465), configurado por SMTP_* no ambiente.
 - LogMailer (fallback sem SMTP_HOST): em desenvolvimento LOGA o link; em produção loga só um aviso, SEM o token.
@@ -67,6 +68,26 @@ class SmtpMailer:
             log.error("falha ao enviar e-mail de redefinição de senha (%s)", type(exc).__name__)
 
 
+class AppsScriptMailer:
+    """Envia pelo Gmail do dono do site através de um pequeno app do Google Apps Script (HTTPS): sem domínio, sem SMTP."""
+
+    def send_password_reset(self, to_email: str, name: str, token: str) -> None:
+        s = get_settings()
+        try:
+            r = httpx.post(s.email_webhook_url, timeout=30, follow_redirects=True,
+                           json={"secret": s.email_webhook_secret, "to": to_email, "subject": RESET_SUBJECT, "name": "SimulaInvest",
+                                 "body": build_reset_body(name, build_reset_link(token))})
+            ok = r.status_code < 400
+            try:
+                ok = ok and bool(r.json().get("ok"))
+            except Exception:       # noqa: BLE001 - resposta que não é JSON (página de erro do Google)
+                ok = False
+            if not ok:
+                log.error("o script do Gmail recusou o e-mail de redefinição de senha (HTTP %s)", r.status_code)
+        except Exception as exc:   # noqa: BLE001 - nunca vazar token/e-mail no log
+            log.error("falha ao enviar e-mail de redefinição de senha pelo script do Gmail (%s)", type(exc).__name__)
+
+
 class MailgunMailer:
     """Envia pela API do Mailgun (POST /{domínio}/messages, autenticação básica `api:CHAVE`)."""
 
@@ -92,6 +113,8 @@ class LogMailer:
 
 def get_mailer() -> Mailer:
     s = get_settings()
+    if s.email_webhook_url and s.email_webhook_secret:
+        return AppsScriptMailer()
     if s.mailgun_api_key and s.mailgun_domain:
         return MailgunMailer()
     return SmtpMailer() if s.smtp_host else LogMailer()
