@@ -18,6 +18,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from backend.core import qcache
 from backend.core.money import quantize_money
 from backend.models import (
     Company, CompanyPartner, CompanySegment, CompanyStatus, EconomicCrisis, EconomyState, Employee, EmployeeStatus, Good, GoodCategory,
@@ -59,7 +60,7 @@ def _clamp(v, lo, hi):
 
 # ------------------------------------------------------------------ perfil da partida
 def get_game(db: Session, user_id: int, *, create: bool = True) -> GameProfile | None:
-    g = db.scalar(select(GameProfile).where(GameProfile.user_id == user_id))
+    g = qcache.memo(db, ("game", user_id), lambda: db.scalar(select(GameProfile).where(GameProfile.user_id == user_id)))
     if g is None and create:
         g = GameProfile(user_id=user_id, mode="FREE", economy_mode="STATIC", seed=user_id)
         db.add(g)
@@ -74,8 +75,8 @@ def is_dynamic(db: Session, user_id: int) -> bool:
 
 def get_state(db: Session, user_id: int, ref: date) -> EconomyState | None:
     """Estado vigente no mês (o mais recente até `ref`)."""
-    return db.scalar(select(EconomyState).where(
-        EconomyState.user_id == user_id, EconomyState.ref_month <= ref).order_by(EconomyState.ref_month.desc()).limit(1))
+    return qcache.memo(db, ("state", user_id, ref), lambda: db.scalar(select(EconomyState).where(
+        EconomyState.user_id == user_id, EconomyState.ref_month <= ref).order_by(EconomyState.ref_month.desc()).limit(1)))
 
 
 def history(db: Session, user_id: int, limit: int = 36) -> list[EconomyState]:
@@ -216,6 +217,10 @@ def _persist_state(db: Session, user_id: int, ref: date, ws, info) -> EconomySta
     eng["regime"] = ws.regime
     db.add(st)
     db.flush()
+    cache = qcache.active(db)
+    if cache is not None:                                     # estado novo: as leituras guardadas de `get_state` ficaram velhas
+        for k in [k for k in cache if isinstance(k, tuple) and k and k[0] == "state"]:
+            del cache[k]
     return st
 
 

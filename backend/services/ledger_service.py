@@ -15,6 +15,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.core import qcache
 from backend.core.money import quantize_money
 from backend.models import Currency, Portfolio, Transaction, TransactionSource, TransactionType
 
@@ -48,7 +49,7 @@ class CashMovement:
 
 
 def lock_portfolio(db: Session, portfolio_id: int) -> Portfolio:
-    return db.execute(select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()).scalar_one()
+    return qcache.memo(db, ("lockpf", portfolio_id), lambda: db.execute(select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()).scalar_one())
 
 
 def record(db: Session, portfolio_id: int, mv: CashMovement) -> Transaction:

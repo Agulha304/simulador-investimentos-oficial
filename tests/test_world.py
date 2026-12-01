@@ -249,3 +249,16 @@ def test_countries_tab_reads_the_simulated_world_in_both_economy_modes(client, r
         assert c["inflation"] is not None and c["growth"] is not None and c["history"] is not None
     assert {"events"} <= set(body) and isinstance(body["events"], list)
     assert client.get("/api/economy", headers=rich).status_code == 200
+
+
+def test_foreign_company_tax_lines_can_be_described_without_breaking_the_month():
+    """Regressão: o fechamento do mês quebrava (AttributeError) para quem tinha empresa no exterior com imposto a pagar."""
+    from backend.services import company_service, company_taxes, company_world
+    foreign = company_world.foreign_taxes("US", D("10000"), D("4000"))
+    assert foreign.lines and isinstance(foreign.lines[0], tuple)
+    assert "Imposto sobre o lucro" in company_service._tax_names(foreign)
+    br = company_taxes.TaxResult if hasattr(company_taxes, "TaxResult") else None
+    line = company_taxes.TaxLine("ISS", D("1"), D("100"), D("5"))
+    class _T:  # noqa: D106
+        lines = [line]
+    assert company_service._tax_names(_T()) == "ISS"

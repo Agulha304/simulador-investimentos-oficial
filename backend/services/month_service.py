@@ -19,6 +19,7 @@ from decimal import Decimal
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from backend.core import qcache
 from backend.core.money import quantize_money
 from backend.models import (
     BudgetItem, EntryOrigin, FlowKind, LedgerEntry, MonthStatus, Portfolio, SimMonth, TransactionSource,
@@ -90,7 +91,13 @@ def preview_close(db: Session, user_id: int, month: SimMonth) -> ClosePreview:
 
 
 def close_month(db: Session, user_id: int, ref_month: date) -> SimMonth:
-    """Fecha `ref_month` e abre o seguinte. Levanta ConflictError se já estiver fechado."""
+    """Fecha `ref_month` e abre o seguinte. Levanta ConflictError se já estiver fechado.
+    Roda dentro de um cache de consultas (`qcache`): o fechamento repete muitas leituras iguais e, com o banco distante, isso estourava o tempo."""
+    with qcache.scope(db):
+        return _close_month(db, user_id, ref_month)
+
+
+def _close_month(db: Session, user_id: int, ref_month: date) -> SimMonth:
     from backend.services import multiplayer
     multiplayer.check_month_gate(db, user_id, ref_month)          # multiplayer com tempo junto: quem comanda e quem espera
     portfolio = db.scalar(select(Portfolio).where(Portfolio.user_id == user_id))

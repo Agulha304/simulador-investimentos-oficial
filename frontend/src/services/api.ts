@@ -314,6 +314,7 @@ export interface CoCandidate {
   id: string; name: string; role: string; role_label: string; regime: CoRegime; education: string; education_label: string; experience_years: number;
   level: string; level_label: string; productivity: Decimal; asking_salary: Decimal; hours_week: number; schedule: CoSchedule; monthly_cost_at_asking: Decimal; lawsuit_history?: number;
 }
+export interface CoSiteSearch { found: boolean; p: number; message: string; bureaucracy_months: number; opens_in_months: number; opens_month: string; pending_unit: boolean }
 export interface CoHireBody { work_mode?: "ONSITE" | "REMOTE"; country?: string; candidate_id: string; salary: string; hours_week: number; schedule: CoSchedule; regime: CoRegime; confirm_risk: boolean; idempotency_key: string }
 export interface CoHireResult { accepted: boolean; status: "ACCEPTED" | "COUNTER" | "REFUSED"; message: string; counter_offer: Decimal | null; company: CompanyDetail | null }
 export type CoRecruiterTier = "BASIC" | "PRO" | "ELITE";
@@ -620,6 +621,8 @@ export const api = {
     request<CompanyDetail>(`/companies/${id}/relocate`, { method: "POST", body: JSON.stringify({ ...body, idempotency_key: crypto.randomUUID() }) }),
   coExpansionOptions: (id: number, kind: CoExpKind, tier: CoTier) =>
     request<CoExpOptions>(`/companies/${id}/expansion/options`, { method: "POST", body: JSON.stringify({ kind, tier }) }),
+  coFindSite: (id: number, body: { channel?: CoChannel; site_mode?: CoSiteMode; location?: string }) =>
+    request<CoSiteSearch>(`/companies/${id}/expansion/find-site`, { method: "POST", body: JSON.stringify(body) }),
   coExpansionExecute: (id: number, body: { kind: CoExpKind; tier: CoTier; option_key: string; idempotency_key: string; channel?: CoChannel; site_mode?: CoSiteMode; location?: string }) =>
     request<CoExpResult>(`/companies/${id}/expansion/execute`, { method: "POST", body: JSON.stringify(body) }),
   coLease: (id: number, body: { kind: string; good_id?: number; monthly_rent?: string }) =>

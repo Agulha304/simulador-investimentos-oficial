@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { api, type CoCandidate, type CoChannel, type CoExpKind, type CoExpOptions, type CoExpResult, type CoTier, type CoSupplierOffer, type CoCatalog, type CoRegime, type CoRelocateQuote, type CoSchedule, type CoSiteMode, type CompanyDetail, type Good } from "../services/api";
+import { api, type CoCandidate, type CoChannel, type CoExpKind, type CoExpOptions, type CoExpResult, type CoSiteSearch, type CoTier, type CoSupplierOffer, type CoCatalog, type CoRegime, type CoRelocateQuote, type CoSchedule, type CoSiteMode, type CompanyDetail, type Good } from "../services/api";
 import { fmtBRL, parseMoneyInput } from "../lib/format";
 import { sim } from "../services/sim";
 import { HireStaff, type StaffKind } from "./CompanyStaff";
@@ -418,6 +418,14 @@ export function ExpansionModal({ d, onClose, onDone, initialKind }: { d: Company
   const [idem] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [search, setSearch] = useState<CoSiteSearch | null>(null);               // resultado da busca de terreno/ponto (só NEW_UNIT)
+  useEffect(() => { setSearch(null); }, [channel, mode, location]);
+  const needsSite = kind === "NEW_UNIT" && channel === "PHYSICAL";
+  async function findSite() {
+    setBusy(true); setMsg(null);
+    try { setSearch(await api.coFindSite(c.id, { channel, site_mode: channel === "PHYSICAL" ? mode : undefined, location: channel === "ONLINE" ? "online" : location })); }
+    catch (e) { setMsg(errMsg(e)); } finally { setBusy(false); }
+  }
   const choice = opts?.options.find((o) => o.key === optKey) ?? null;
   const sitesFor = (opts?.sites ?? []).filter((s) => s.channel === channel);
   const site = sitesFor.find((s) => s.location === location) ?? null;
@@ -495,13 +503,20 @@ export function ExpansionModal({ d, onClose, onDone, initialKind }: { d: Company
                     <button type="button" className={mode === "RENT" ? "on" : ""} onClick={() => setMode("RENT")}>Alugar o ponto</button>
                     <button type="button" className={mode === "BUY" ? "on" : ""} onClick={() => setMode("BUY")}>Comprar o terreno</button>
                   </div>
+                  <div className="stack">
+                    <button type="button" className="btn small" disabled={busy || !location} onClick={() => void findSite()}>🔎 Procurar {mode === "BUY" ? "terreno à venda" : "ponto para alugar"}</button>
+                    {search && <div className={search.found ? "ok" : "alert"}>{search.message}</div>}
+                    {search?.found && <span className="muted small">Burocracia da filial (alvarás e licenças): {search.bureaucracy_months} mês(es); ela começa a vender em {search.opens_month.slice(0, 7).split("-").reverse().join("/")} ({search.opens_in_months} mês(es)).</span>}
+                    {search?.pending_unit && <div className="alert">Há outra filial em abertura: só dá para abrir uma de cada vez.</div>}
+                    {!search && <span className="muted small">Antes de abrir uma filial é preciso achar um ponto ou terreno disponível: nem sempre há. A busca é grátis e o resultado vale para este mês neste local.</span>}
+                  </div>
                 </>
               )}
             </div>
           )}
           {msg && <div className="alert">{msg}</div>}
           <div className="row"><button type="button" className="link-btn" onClick={() => setStep(2)}>← voltar</button>
-            <button type="button" className="btn primary" disabled={!choice || (kind === "NEW_UNIT" && channel === "PHYSICAL" && !location)} onClick={() => setStep(4)}>Continuar</button></div>
+            <button type="button" className="btn primary" disabled={!choice || (needsSite && (!location || !search?.found))} onClick={() => setStep(4)}>Continuar</button></div>
         </>
       )}
       {step === 4 && choice && opts && (

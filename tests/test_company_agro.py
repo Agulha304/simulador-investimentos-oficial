@@ -87,9 +87,9 @@ def test_expansion_pools_are_specific_to_agribusiness():
     assert xdata.pool("LARGER_PREMISES", family="PRODUCTION", segment="AGRIBUSINESS") == xdata.LARGER
 
 
-def test_balance_agribusiness_turns_profit_between_month_12_and_16_at_list_price():
+def test_balance_agribusiness_turns_profit_between_month_18_and_26_at_list_price():
     r = bal.simulate(AGRO, months=36)
-    assert 12 <= r.turn_month <= 16, r.turn_month
+    assert 18 <= r.turn_month <= 26, r.turn_month
     assert r.rows[0].profit < 0 and r.rows[-1].profit > 0 and r.min_cash > 0
     assert r.rows[11].tax_regime == "SIMPLES"
     slow = bal.simulate(AGRO, months=36, supplier_mult=1.07)                       # fornecedor 7% acima da referência atrasa a virada, sem quebrar

@@ -185,11 +185,77 @@ class ExecResult:
     replayed: bool = False
 
 
-def _validate_limits(db: Session, c: Company, kind: str) -> None:
+def _site_roll(*parts: object) -> float:
+    """Sorteio da BUSCA de ponto/terreno (separado de `_roll`: os testes o substituem para forçar achar ou não achar)."""
+    return hash01(*parts)
+
+
+# ------------------------------------------------------------------ terreno/ponto e burocracia das filiais
+SITE_P = {SiteMode.RENT: 0.60, SiteMode.BUY: 0.28}      # chance base de ACHAR um ponto para alugar / um terreno para comprar neste mês
+PRIME_LOCATIONS = ("centro", "shopping", "avenida", "polo", "prime", "aeroporto")     # pontos muito disputados: mais difíceis de achar
+
+
+def bureaucracy_months(c: Company) -> int:
+    """Papelada, licenças e alvarás de uma filial: no mínimo 1 mês; empresa média leva 2, grande 3, e +1 a cada 10 unidades que a marca já tem."""
+    base = {rules.CompanySize.SMALL: 1, rules.CompanySize.MEDIUM: 2, rules.CompanySize.LARGE: 3}.get(c.size, 1)
+    return base + c.units // 10
+
+
+def unit_open_months(c: Company, channel, mode) -> int:
+    """Meses até a filial começar a vender: o maior entre a burocracia e a instalação/obra (obra em terreno próprio leva 3)."""
+    return max(bureaucracy_months(c), rules.unit_build_months(channel, mode))
+
+
+def site_search(seed: int, c: Company, ref: date, channel, mode, loc: str | None) -> dict:
+    """Existe ponto/terreno disponível? Sorteio DETERMINÍSTICO por empresa, mês, local e modo (repetir a busca não muda a resposta do mês):
+    comprar é bem mais raro que alugar, pontos nobres são disputados e, quanto mais unidades a marca tem, mais difícil achar espaço."""
+    if channel == CompanyChannel.ONLINE:
+        return {"found": True, "p": 1.0, "message": "Unidade online: não precisa de ponto nem de terreno."}
+    mode = mode or SiteMode.RENT
+    p = SITE_P.get(mode, 0.5) - 0.012 * min(c.units, 30) + 0.12 * float(c.relevance) / 100
+    if loc and any(k in loc for k in PRIME_LOCATIONS):
+        p -= 0.12
+    p = min(0.85, max(0.08, p))
+    found = _site_roll("xp-site", seed, c.id, f"{ref:%Y-%m}", getattr(channel, "value", channel), getattr(mode, "value", mode), loc or "") < p
+    what = "um terreno à venda" if mode == SiteMode.BUY else "um ponto para alugar"
+    return {"found": found, "p": round(p, 3),
+            "message": (f"Você encontrou {what} neste local." if found else
+                        f"Você procurou, mas não achou {what} neste local neste mês. Tente outro local ou outra modalidade, ou espere o próximo mês.")}
+
+
+def find_site(db: Session, user_id: int, month: SimMonth, company_id: int, *, channel: CompanyChannel | None, site_mode: SiteMode | None, location: str | None) -> dict:
+    """Busca de ponto/terreno para uma filial (não custa nada e não altera nada). Sem ponto achado, a filial não pode ser aberta."""
+    require_open(month)
+    c = cs.get_company(db, user_id, company_id)
+    cs._active(c)
+    seg = rules.SEGMENTS[c.segment]
+    ch = channel or c.channel
+    try:
+        loc, mode = rules.validate_site(seg, ch, location, site_mode)
+    except ValueError as e:
+        raise FinanceError(str(e)) from None
+    res = site_search(cs._seed(db, user_id), c, month.ref_month, ch, mode, loc)
+    months = unit_open_months(c, ch, mode)
+    return {**res, "bureaucracy_months": bureaucracy_months(c), "opens_in_months": months,
+            "opens_month": shift_month(month.ref_month, months), "pending_unit": _pending_unit(db, c, month.ref_month) is not None}
+
+
+def _pending_unit(db: Session, c: Company, ref: date) -> CompanyUnit | None:
+    """Filial ainda na burocracia/obra (ou aberta neste mês): só uma de cada vez."""
+    return db.scalar(select(CompanyUnit).where(CompanyUnit.company_id == c.id, CompanyUnit.kind == "BRANCH", CompanyUnit.status == "OPEN",
+                                               (CompanyUnit.opens_month > ref) | (CompanyUnit.opened_month == ref)).limit(1))
+
+
+def _validate_limits(db: Session, c: Company, kind: str, ref: date | None = None) -> None:
     if kind == "CAPACITY" and float(c.capacity_boost) >= rules.MAX_CAPACITY_LEVEL:
         raise ConflictError("a capacidade já está no nível máximo")
     if kind == "NEW_UNIT" and c.units >= rules.MAX_UNITS:
         raise ConflictError(f"limite de {rules.MAX_BRANCHES} filiais próprias atingido: para crescer mais, franqueie a marca")
+    if kind == "NEW_UNIT" and ref is not None:
+        pend = _pending_unit(db, c, ref)
+        if pend is not None:
+            raise ConflictError(f"{pend.name} ainda está em abertura (burocracia e instalação, pronta em {pend.opens_month:%m/%Y}): "
+                                "só dá para abrir uma filial de cada vez, com pelo menos 1 mês de intervalo")
     if kind == "LARGER_PREMISES" and c.size == rules.CompanySize.LARGE:
         raise ConflictError("a empresa já está no maior porte")
     if kind == "QUALITY" and float(c.quality) >= 100:
@@ -351,13 +417,13 @@ def _open_unit(db, c, seg, ref, tier, opt, kind_cost, channel, mode, loc, key, i
     unit = CompanyUnit(company_id=c.id, kind="BRANCH", name=f"Filial {n}", location=loc, channel=channel, site_mode=mode, site_value=land,
                        monthly_rent=rent, relevance=D(str(round(float(c.relevance) * frac, 2))), viability=D(str(round(viab, 3))),
                        status="OPEN", opened_month=ref, investment=kind_cost,
-                       opens_month=shift_month(ref, rules.unit_build_months(channel, mode)))
+                       opens_month=shift_month(ref, unit_open_months(c, channel, mode)))
     db.add(unit)
     c.units += 1
     db.flush()
     label = "online" if channel == CompanyChannel.ONLINE else rules.resolve_location(seg, loc).label
-    build = rules.unit_build_months(channel, mode)
-    effects = [f"Filial em {'obra' if mode == SiteMode.BUY else 'instalação'}: começa a vender em {unit.opens_month:%m/%Y} ({build} {'mês' if build == 1 else 'meses'})",
+    build = unit_open_months(c, channel, mode)
+    effects = [f"Filial em {'obra e burocracia' if mode == SiteMode.BUY else 'burocracia e instalação'}: começa a vender em {unit.opens_month:%m/%Y} ({build} {'mês' if build == 1 else 'meses'})",
                f"Filial aberta ({label}; {'terreno comprado' if mode == SiteMode.BUY else 'alugada' if mode == SiteMode.RENT else 'online'})",
                f"Relevância inicial {float(unit.relevance):.1f} ({round(frac * 100)}% da marca, que é {float(c.relevance):.1f})",
                "O desempenho real só aparece nos próximos meses: pode vender menos ou mais que a matriz e fechar se acumular prejuízo"]
@@ -383,7 +449,7 @@ def execute(db: Session, user_id: int, month: SimMonth, company_id: int, *, kind
     opt = opts.get(option_key)
     if opt is None:                                                   # nunca confiar no cliente: só as 3 opções sorteadas do mês
         raise FinanceError("opção inválida: ela não está entre as 3 opções deste mês para este nível")
-    _validate_limits(db, c, kind)
+    _validate_limits(db, c, kind, ref)
     cost = option_cost(c, kind, tier, opt)
     land = ZERO
     loc = mode = None
@@ -394,6 +460,9 @@ def execute(db: Session, user_id: int, month: SimMonth, company_id: int, *, kind
             loc, mode = rules.validate_site(seg, ch, location, site_mode)
         except ValueError as e:
             raise FinanceError(str(e)) from None
+        found = site_search(seed, c, ref, ch, mode, loc)           # sem terreno/ponto achado neste mês, não abre (o servidor confere: não dá para pular a busca)
+        if not found["found"]:
+            raise ConflictError(found["message"])
         cost = quantize_money(cost * rules.online_scale(seg, ch))
         land = rules.land_value(seg, ch, mode, loc, c.size)
     if opt.fx.get("manager") and len(cs._employees(db, c)) >= rules.max_staff(c.size, c.units):

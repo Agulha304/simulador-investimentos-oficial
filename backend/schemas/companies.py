@@ -227,6 +227,12 @@ class ExpansionOptionsIn(BaseModel):
     tier: str = Field(pattern="^(BARATO|MEDIO|CARO)$")
 
 
+class FindSiteIn(BaseModel):
+    channel: CompanyChannel | None = None
+    site_mode: SiteMode | None = None
+    location: str | None = Field(None, max_length=32)
+
+
 class ExpansionExecuteIn(ExpansionOptionsIn):
     option_key: str = Field(min_length=1, max_length=40)
     channel: CompanyChannel | None = None             # só NEW_UNIT

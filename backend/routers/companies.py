@@ -610,6 +610,15 @@ def expansion_options(company_id: int, body: s.ExpansionOptionsIn, user: Current
     return _run(db, go)
 
 
+@router.post("/{company_id}/expansion/find-site")
+def expansion_find_site(company_id: int, body: s.FindSiteIn, user: CurrentUser, db: DbSession):
+    """Procura ponto (aluguel) ou terreno (compra) para uma nova filial. Sem achar, a filial não abre. Resultado fixo por mês e local."""
+    def go():
+        month = bs.ensure_setup(db, user.id)
+        return xp.find_site(db, user.id, month, company_id, channel=body.channel, site_mode=body.site_mode, location=body.location)
+    return _run(db, go)
+
+
 @router.post("/{company_id}/expansion/execute", response_model=s.ExpansionResultOut)
 def expansion_execute(company_id: int, body: s.ExpansionExecuteIn, user: CurrentUser, db: DbSession):
     """Cobra e resolve o aporte (resultado probabilístico determinístico). O servidor recalcula as 3 opções do mês: `option_key`

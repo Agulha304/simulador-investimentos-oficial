@@ -20,6 +20,7 @@ from backend.core.money import quantize_money
 from backend.models import (
     AccountKind, Company, EntryOrigin, FinanceAccount, FlowKind, LedgerEntry, Portfolio, TransactionSource, TransactionType,
 )
+from backend.core import qcache
 from backend.services import ledger_service
 from backend.services.ledger_service import CashMovement
 
@@ -48,8 +49,8 @@ def signed_amount(entry: LedgerEntry) -> Decimal:
 
 
 def personal_account(db: Session, user_id: int) -> FinanceAccount:
-    acc = db.scalar(select(FinanceAccount).where(
-        FinanceAccount.user_id == user_id, FinanceAccount.kind == AccountKind.PERSONAL))
+    acc = qcache.memo(db, ("pacc", user_id), lambda: db.scalar(select(FinanceAccount).where(
+        FinanceAccount.user_id == user_id, FinanceAccount.kind == AccountKind.PERSONAL)))
     if acc:
         return acc
     portfolio_id = db.scalar(select(Portfolio.id).where(Portfolio.user_id == user_id))
@@ -61,8 +62,8 @@ def personal_account(db: Session, user_id: int) -> FinanceAccount:
 
 def business_account(db: Session, company_id: int) -> FinanceAccount:
     """Conta da empresa, travada para escrita (FOR UPDATE): movimentações concorrentes se enfileiram."""
-    acc = db.scalar(select(FinanceAccount).join(Company, Company.account_id == FinanceAccount.id).where(
-        Company.id == company_id).with_for_update())
+    acc = qcache.memo(db, ("bacc", company_id), lambda: db.scalar(select(FinanceAccount).join(Company, Company.account_id == FinanceAccount.id).where(
+        Company.id == company_id).with_for_update()))          # já travada nesta transação: não precisa travar de novo
     if acc is None:
         raise NotFoundError("conta empresarial não encontrada")
     return acc
@@ -71,6 +72,31 @@ def business_account(db: Session, company_id: int) -> FinanceAccount:
 def _cash_effect(kind: FlowKind, amount: Decimal, *, reversal: bool) -> Decimal:
     sign = 1 if kind == FlowKind.INCOME else -1
     return amount * sign * (-1 if reversal else 1)
+
+
+def _month_token(ref_month: date) -> str:
+    return f"{ref_month:%Y-%m}"
+
+
+def _known_absent(db: Session, user_id: int, ref_month: date, raw_key: str, scoped: str) -> bool:
+    """Dentro do fechamento do mês (cache ativo), as chaves do MÊS são lidas de uma vez só: chave que traz o mês e não está na lista
+    não existe, e a consulta por lançamento é dispensada. Chaves sem o mês no nome continuam sendo consultadas uma a uma."""
+    cache = qcache.active(db)
+    if cache is None or _month_token(ref_month) not in raw_key:
+        return False
+    keys = cache.get(("ledger-keys", user_id, ref_month))
+    if keys is None:
+        keys = cache[("ledger-keys", user_id, ref_month)] = set(db.scalars(select(LedgerEntry.idempotency_key).where(
+            LedgerEntry.user_id == user_id, LedgerEntry.ref_month == ref_month, LedgerEntry.idempotency_key.is_not(None))))
+    return scoped not in keys and raw_key not in keys
+
+
+def _remember_key(db: Session, user_id: int, ref_month: date, key: str | None) -> None:
+    cache = qcache.active(db)
+    if cache is not None and key:
+        keys = cache.get(("ledger-keys", user_id, ref_month))
+        if keys is not None:
+            keys.add(key)
 
 
 def post_entry(
@@ -90,7 +116,10 @@ def post_entry(
         # A chave é do USUÁRIO (cada partida é um mundo): duas partidas no mesmo mês geram chaves iguais ("life:tuition"...) e não
         # podem se atrapalhar. Registros antigos (sem prefixo) continuam valendo para o próprio dono.
         idempotency_key = scoped_key(user_id, idempotency_key)
-        prev = db.scalar(select(LedgerEntry).where(LedgerEntry.idempotency_key.in_((idempotency_key, raw_key)), LedgerEntry.user_id == user_id))
+        if _known_absent(db, user_id, ref_month, raw_key, idempotency_key):
+            prev = None
+        else:
+            prev = db.scalar(select(LedgerEntry).where(LedgerEntry.idempotency_key.in_((idempotency_key, raw_key)), LedgerEntry.user_id == user_id))
         if prev:
             return prev
 
@@ -124,6 +153,7 @@ def post_entry(
     )
     db.add(entry)
     db.flush()
+    _remember_key(db, user_id, ref_month, idempotency_key)
     log.info("entry %s user=%s %s %s origin=%s", entry.id, user_id, kind, amount, origin)
     return entry
 

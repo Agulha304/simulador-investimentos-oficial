@@ -160,6 +160,16 @@ def options(client, h, cid, kind, tier):
     return r.json()
 
 
+@pytest.fixture(autouse=True)
+def _branch_rules_off(monkeypatch):
+    """Os testes antigos abrem filiais livremente: achar o ponto é garantido e não há fila de abertura. As regras novas
+    (busca de terreno, burocracia, uma filial por vez) são testadas em tests/test_branch_rules.py."""
+    from backend.services import company_expansion as xp
+    monkeypatch.setattr(xp, "_site_roll", lambda *a: 0.0)
+    monkeypatch.setattr(xp, "_pending_unit", lambda *a, **k: None)
+    monkeypatch.setattr(xp, "bureaucracy_months", lambda c: 0)
+
+
 def expand(client, h, cid, kind, tier="MEDIO", pick=0, expect=200, option_key=None, idem=None, **site):
     """Pede as 3 opções do mês, executa a de índice `pick` (ou `option_key`) e devolve o JSON do resultado (ou a resposta bruta se `expect` != 200)."""
     o = options(client, h, cid, kind, tier)
@@ -1417,13 +1427,13 @@ def test_online_company_cannot_relocate(client, rich):
 @pytest.mark.parametrize("segment", [s.value for s in company_rules.SEGMENTS])
 def test_balance_every_segment_reaches_profit_with_suggested_team(segment):
     """Mesma simulação de `tools/balance_companies.py`: porte pequeno, local padrão, preço de mercado, equipe sugerida + obrigatórios
-    em meio período. Começa no prejuízo (vender é difícil), mas vira lucro até o mês 20 sem esgotar a reserva do capital mínimo."""
+    em meio período. Começa no prejuízo (vender é difícil), mas vira lucro até o mês 24 (vender é MUITO difícil: ~1,5x mais devagar que antes) sem esgotar a reserva do capital mínimo."""
     from backend.services import company_balance as bal
     r = bal.simulate(company_rules.CompanySegment(segment), months=36)
     assert r.rows[0].profit < 0 and r.rows[2].relevance < 5                       # início fraco
-    assert r.turn_month is not None and r.turn_month <= 20, (segment, r.turn_month)
+    assert r.turn_month is not None and r.turn_month <= 24, (segment, r.turn_month)
     assert r.rows[-1].profit > 0 and r.min_cash > 0, (segment, r.min_cash)
-    assert 10 < r.rows[-1].relevance < 50                                           # relevância cresce devagar
+    assert 5 < r.rows[-1].relevance < 50                                            # relevância cresce devagar
 
 
 def test_balance_with_drawn_zero_months_still_turns_profit_for_most_seeds():
@@ -1924,14 +1934,14 @@ def test_supplier_budget_is_coherent_with_the_ledger(client, rich, db):
     assert D(d1["supply"]["budget"]["total_last_actual"]) == sum(D(r["last_actual"]) for r in d1["supply"]["budget"]["rows"])
 
 
-def test_balance_with_contracts_at_list_price_still_turns_profit_in_12_to_14_months():
+def test_balance_with_contracts_at_list_price_still_turns_profit_in_18_to_26_months():
     seg_turns, pure = {}, {}
     for k in company_rules.SEGMENTS:
         r = company_balance.simulate(k, months=36, supplier_mult=1.0)
         seg_turns[k.value] = r.turn_month
         pure[k.value] = company_balance.simulate(k, months=36, supplier_mult=1.0, incidents_on=False).turn_month
-    assert all(t is not None and 11 <= t <= 14 for t in pure.values()), pure                   # sem imprevistos: como antes da fase 5
-    assert all(t is not None and 12 <= t <= 16 for t in seg_turns.values()), seg_turns         # com o custo esperado dos imprevistos
+    assert all(t is not None and 17 <= t <= 24 for t in pure.values()), pure                   # sem imprevistos (mercado MUITO difícil)
+    assert all(t is not None and 18 <= t <= 26 for t in seg_turns.values()), seg_turns         # com o custo esperado dos imprevistos
     assert all(seg_turns[k] >= pure[k] for k in pure) and any(seg_turns[k] > pure[k] for k in pure)   # os imprevistos atrasam (um pouco) a virada
     # contrato mais caro/mais barato muda o custo e a virada, só nos segmentos com fornecedor
     for k, seg in company_rules.SEGMENTS.items():

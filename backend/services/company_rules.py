@@ -33,8 +33,8 @@ MAX_CAPACITY_LEVEL = 4
 MAX_BRANCHES = 50                   # filiais próprias: passando disto só dá para crescer por franquias
 MAX_UNITS = MAX_BRANCHES + 1        # matriz + filiais
 # dificuldade do mercado: vender é difícil (a demanda calculada é multiplicada por isto e a clientela chega mais devagar)
-MARKET_DIFFICULTY = 0.65
-RELEVANCE_GAIN_MULT = 0.7           # a relevância sobe 30% mais devagar
+MARKET_DIFFICULTY = 0.50          # vender é MUITO difícil: a clientela é bem menor que a "demanda de referência" do porte
+RELEVANCE_GAIN_MULT = 0.55           # a relevância sobe pela metade da velocidade (marca leva anos para ficar conhecida)
 # prazos reais (meses): abrir a empresa leva 1 mês (porte grande 2); CONSTRUIR (terreno próprio) leva 3; alugar/online leva 1
 OPEN_MONTHS = {"SMALL": 1, "MEDIUM": 1, "LARGE": 2}
 BUILD_MONTHS = 3
@@ -46,11 +46,11 @@ ONLINE_DEMAND = 1.0                 # alcance digital no lugar da demanda local
 # ---- fase 3a: mercado, relevância, tetos e mudança de endereço
 MANDATORY_MIN_HOURS = 20            # cargo obrigatório conta como PREENCHIDO com jornada >= 20 h/semana (meio período vale)
 FULL_TIME_HOURS = 36                # abaixo disso o salário é proporcional à jornada (36 h = referência de tempo integral)
-RESERVE_MONTHS = D("6")             # reserva do capital mínimo: meses de custos fixos + folha (obrigatórios e equipe sugerida)
-DEMAND_FLOOR = 0.25                 # fator de demanda com relevância 0 (quase nada, mas não zero)
+RESERVE_MONTHS = D("9")            # reserva do capital mínimo: meses de custos fixos + folha (obrigatórios e equipe sugerida)
+DEMAND_FLOOR = 0.15                 # fator de demanda com relevância 0 (quase nada, mas não zero)
 DEMAND_EXP = 1.10                   # fator = FLOOR + (1 - FLOOR) * (relevância/100) ** EXP
 PRICE_GAIN_CAP = 1.30               # preço abaixo do mercado vende mais, mas satura em +30%
-ZERO_MONTH_BASE = 0.40              # chance de mês sem nenhuma venda com relevância 0 (decresce até REL_END)
+ZERO_MONTH_BASE = 0.50              # chance de mês sem nenhuma venda com relevância 0 (decresce até REL_END)
 ZERO_MONTH_REL_END = 40.0
 CEILING_FACTOR = 1.6                # teto de produção/atendimento = 1,6x a demanda "de referência" do porte
 STORAGE_MONTHS = 2.5                # teto de estoque: 2,5 meses da demanda de referência do porte

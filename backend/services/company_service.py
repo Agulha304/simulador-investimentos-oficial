@@ -1417,6 +1417,11 @@ def close_branch(db: Session, c: Company, seg: rules.Segment, u: CompanyUnit, re
            + f"; o investimento de {u.investment} foi perdido", back if back > 0 else None)
 
 
+def _tax_names(tax) -> str:
+    """Nomes dos tributos do mês. Empresa no Brasil traz `TaxLine`; empresa no EXTERIOR traz tuplas (nome, base, alíquota, valor)."""
+    return ", ".join(ln.name if hasattr(ln, "name") else ln[0] for ln in tax.lines)
+
+
 def _process_company(db: Session, c: Company, month: SimMonth) -> CompanyMonth:
     ref = month.ref_month
     seg = rules.SEGMENTS[c.segment]
@@ -1566,8 +1571,13 @@ def _process_company(db: Session, c: Company, month: SimMonth) -> CompanyMonth:
         _post(db, c, ref, kind=FlowKind.EXPENSE, amount=aides.monthly_fee(a.kind, a.level, c.size),
               desc=f"Taxa mensal: {aides.KIND_LABEL[a.kind].lower()} ({aides.LEVEL_LABEL[a.level]})", line="FEES", key=f"{k}:aide:{a.kind}", overdraft=True)
     asset_costs = ZERO
-    for g in db.scalars(select(Good).where(Good.owner_account_id == c.account_id, Good.status == GoodStatus.ACTIVE)):
-        for gc in db.scalars(select(GoodCost).where(GoodCost.good_id == g.id)):
+    goods = list(db.scalars(select(Good).where(Good.owner_account_id == c.account_id, Good.status == GoodStatus.ACTIVE).order_by(Good.id)))
+    costs_by_good: dict[int, list] = {}
+    if goods:                                                 # uma consulta só (antes: uma por bem)
+        for gc in db.scalars(select(GoodCost).where(GoodCost.good_id.in_([x.id for x in goods])).order_by(GoodCost.id)):
+            costs_by_good.setdefault(gc.good_id, []).append(gc)
+    for g in goods:
+        for gc in costs_by_good.get(g.id, []):
             if _cost_due(gc, ref):
                 asset_costs += gc.amount
                 _post(db, c, ref, kind=FlowKind.EXPENSE, amount=gc.amount, desc=f"{gc.name} — {g.name}", line="ASSET_COSTS",
@@ -1581,15 +1591,20 @@ def _process_company(db: Session, c: Company, month: SimMonth) -> CompanyMonth:
     taxes = tax.total
     if tax.lines:
         _post(db, c, ref, kind=FlowKind.EXPENSE, amount=taxes, desc=f"Impostos ({company_taxes.REGIME_LABELS[tax.regime]}): "
-              + ", ".join(ln.name for ln in tax.lines), line="TAX", key=f"{k}:tax", overdraft=True)
+              + _tax_names(tax), line="TAX", key=f"{k}:tax", overdraft=True)
     else:
         _post(db, c, ref, kind=FlowKind.EXPENSE, amount=taxes, desc="Impostos", line="TAX", key=f"{k}:tax", overdraft=True)
     # 8) financiamentos (juros = despesa, amortização = redução da dívida) e juros do saldo negativo
     interest = ZERO
-    for loan in db.scalars(select(CompanyLoan).where(CompanyLoan.company_id == c.id, CompanyLoan.status == LoanStatus.ACTIVE)):
+    loans = list(db.scalars(select(CompanyLoan).where(CompanyLoan.company_id == c.id, CompanyLoan.status == LoanStatus.ACTIVE).order_by(CompanyLoan.id)))
+    due_by_loan: dict[int, list] = {}
+    if loans:                                                 # uma consulta só (antes: uma por empréstimo)
         for inst in db.scalars(select(CompanyLoanInstallment).where(
-                CompanyLoanInstallment.loan_id == loan.id, CompanyLoanInstallment.due_month == ref,
-                CompanyLoanInstallment.status == InstallmentStatus.PENDING)):
+                CompanyLoanInstallment.loan_id.in_([x.id for x in loans]), CompanyLoanInstallment.due_month == ref,
+                CompanyLoanInstallment.status == InstallmentStatus.PENDING).order_by(CompanyLoanInstallment.loan_id, CompanyLoanInstallment.number)):
+            due_by_loan.setdefault(inst.loan_id, []).append(inst)
+    for loan in loans:
+        for inst in due_by_loan.get(loan.id, []):
             _post(db, c, ref, kind=FlowKind.EXPENSE, amount=inst.interest, desc=f"Juros do empréstimo {inst.number}/{loan.term_months}", line="INTEREST", key=f"{k}:loan:{loan.id}:{inst.number}:i", overdraft=True)
             _post(db, c, ref, kind=FlowKind.EXPENSE, amount=inst.amortization, desc=f"Amortização do empréstimo {inst.number}/{loan.term_months}", line="LOAN_PRINCIPAL", key=f"{k}:loan:{loan.id}:{inst.number}:p", overdraft=True)
             interest += inst.interest
