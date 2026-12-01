@@ -46,12 +46,12 @@ class Settings(BaseSettings):
     mailgun_api_key: str = ""      # "Private API key" do Mailgun (ou uma Sending API key)
     mailgun_domain: str = ""       # domínio de envio do Mailgun (ex.: sandboxXXXX.mailgun.org ou mg.seudominio.com)
     mailgun_base_url: str = "https://api.mailgun.net/v3"      # conta na região da UE: https://api.eu.mailgun.net/v3
-    mailgun_from: str = ""         # ex.: "SimulaInvest <nao-responda@mg.seudominio.com>"; vazio = postmaster@MAILGUN_DOMAIN
+    mailgun_from: str = ""         # ex.: "Allways <nao-responda@mg.seudominio.com>"; vazio = postmaster@MAILGUN_DOMAIN
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
-    smtp_from: str = ""            # ex.: "SimulaInvest <nao-responda@seudominio.com>"; vazio = usa SMTP_USER
+    smtp_from: str = ""            # ex.: "Allways <nao-responda@seudominio.com>"; vazio = usa SMTP_USER
     smtp_starttls: bool = True     # porta 465 usa SSL direto (ignora este flag)
 
     cors_origins: str = "http://localhost:5173,https://wealthy-simulator.giuliapeluzzos.workers.dev"

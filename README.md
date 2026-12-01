@@ -1,4 +1,4 @@
-# Simulador de Investimentos
+# Allways
 
 Simulador **educacional** de investimentos: carteira virtual em reais (BRL) para praticar compra e venda de
 ações, ETFs, FIIs, REITs, criptomoedas e renda fixa (Tesouro Direto, CDB, LCI, LCA, CRI, CRA e debêntures).

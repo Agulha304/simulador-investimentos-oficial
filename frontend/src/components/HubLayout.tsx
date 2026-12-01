@@ -8,7 +8,7 @@ export function HubLayout() {
   return (
     <div className="hub-shell">
       <header className="hub-top">
-        <Link to="/" className="logo"><span className="logo-mark" aria-hidden>🪙</span><span>Simula<b>Invest</b></span></Link>
+        <Link to="/" className="logo"><span className="logo-mark" aria-hidden>🪙</span><span>All<b>ways</b></span></Link>
         <div className="account">
           <div className="avatar big">{user?.name.slice(0, 1).toUpperCase()}</div>
           <div className="user-meta"><b>{user?.name}</b><small>{user?.email}</small></div>

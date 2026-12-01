@@ -149,7 +149,7 @@ def main() -> None:
                       "title": lesson.title, "slug": f"curso-aula-{i + 1:02d}-{slugify(lesson.title)}",
                       "page_start": start, "page_end": end})
     final.set_toc(toc)
-    final.set_metadata({"title": "Curso de educação financeira e investimentos", "author": "Simulador de Investimentos"})
+    final.set_metadata({"title": "Curso de educação financeira e investimentos", "author": "Allways"})
     args.out.parent.mkdir(parents=True, exist_ok=True)
     final.save(args.out, garbage=4, deflate=True)
     idx_path = args.index or args.out.with_suffix(".index.json")
