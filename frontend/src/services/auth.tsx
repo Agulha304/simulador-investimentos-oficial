@@ -10,6 +10,8 @@ interface AuthState {
   logout: () => void;
 }
 
+export const RECOVERY_KEY = "sim.recovery";
+
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -31,7 +33,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
   const register = async (email: string, name: string, password: string) => {
     clearCache();
-    tokenStore.set((await api.register(email, name, password)).access_token);
+    const r = await api.register(email, name, password);
+    tokenStore.set(r.access_token);
+    try { if (r.recovery_code) sessionStorage.setItem(RECOVERY_KEY, r.recovery_code); } catch { /* sem armazenamento: o código fica disponível em Configurações */ }
     await loadMe();
   };
   const logout = () => { tokenStore.clear(); clearCache(); setUser(null); };

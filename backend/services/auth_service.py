@@ -98,6 +98,48 @@ def _hit(db: Session, key: str, limit: int, now: datetime) -> bool:
     return count < limit
 
 
+# ------------------------------------------------------------------ recuperação SEM e-mail: código de recuperação
+RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"        # sem 0/O/1/I: fácil de copiar do papel
+RECOVERY_MAX_PER_EMAIL = 8                                     # tentativas por e-mail por hora (o código tem ~80 bits: força bruta é inviável)
+RECOVERY_MAX_PER_IP = 20
+
+
+class InvalidRecoveryError(Exception):
+    pass
+
+
+def _clean_code(code: str) -> str:
+    return "".join(ch for ch in code.upper() if ch.isalnum())
+
+
+def issue_recovery_code(db: Session, user: User) -> str:
+    """Gera um código novo (o anterior deixa de valer) e guarda só o hash. O código em claro é mostrado UMA vez."""
+    raw = "".join(secrets.choice(RECOVERY_ALPHABET) for _ in range(16))
+    user.recovery_code_hash = hash_password(raw)
+    db.commit()
+    return "-".join(raw[i:i + 4] for i in range(0, 16, 4))
+
+
+def reset_with_recovery_code(db: Session, email: str, code: str, new_password: str, ip: str | None) -> str:
+    """Troca a senha de quem informa e-mail + código de recuperação. Devolve o NOVO código (o usado é queimado). Erro único p/ qualquer falha."""
+    now = _now()
+    db.execute(delete(PasswordResetRequest).where(PasswordResetRequest.created_at <= now - RESET_WINDOW))
+    ip_ok = _hit(db, f"rc-ip:{ip or 'desconhecido'}", RECOVERY_MAX_PER_IP, now)
+    email_ok = _hit(db, f"rc-email:{normalize_email(email)}", RECOVERY_MAX_PER_EMAIL, now)
+    db.commit()
+    if not (ip_ok and email_ok):
+        raise ResetRateLimitedIPError()
+    user = get_user_by_email(db, email)
+    cleaned = _clean_code(code)
+    if user is None or user.is_game_world or not user.recovery_code_hash or len(cleaned) != 16 or not verify_password(cleaned, user.recovery_code_hash):
+        raise InvalidRecoveryError()
+    user.password_hash = hash_password(new_password)
+    db.execute(update(PasswordResetToken).where(PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None)).values(used_at=now))
+    new_code = issue_recovery_code(db, user)                  # faz o commit
+    log.info("senha redefinida com código de recuperação user=%s", user.id)
+    return new_code
+
+
 def request_password_reset(db: Session, email: str, ip: str | None) -> tuple[User, str] | None:
     """Retorna (usuário, token em claro) se um e-mail deve ser enviado; None caso contrário (inexistente / limitado).
     Levanta ResetRateLimitedIPError se o IP estourou o limite. O chamador responde SEMPRE a mesma mensagem genérica."""

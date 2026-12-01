@@ -24,7 +24,8 @@ OPPORTUNITIES = (("um trabalho extra", "freela"), ("uma sociedade", "sociedade")
 # ------------------------------------------------------------------ carisma
 def charisma_factor(p: LifeProfile | None) -> float:
     """Multiplicador de carisma: 1,00 no carisma inicial (30), cerca de 0,9 sem nenhum e 1,25 no máximo."""
-    return 1.0 + 0.0035 * ((getattr(p, "charisma", None) or CHARISMA_BASE) - CHARISMA_BASE)
+    c = getattr(p, "charisma", None)
+    return 1.0 + 0.0035 * ((CHARISMA_BASE if c is None else c) - CHARISMA_BASE)
 
 
 def add_xp(p: LifeProfile, xp: int) -> None:
