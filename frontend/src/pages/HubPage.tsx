@@ -45,7 +45,6 @@ export function HubPage() {
         </div>
       </section>
       {error && <div className="alert">{error}</div>}
-      {user && user.has_recovery_code === false && <div className="notice">🔑 Sua conta ainda não tem um <b>código de recuperação</b>: sem ele, se esquecer a senha não há como recuperá-la sem e-mail. <Link to="/configuracoes">Gerar agora →</Link></div>}
       {friendNote && <div className="notice">{friendNote} <Link to="/amigos">Ver amigos e multiplayer →</Link></div>}
 
       <section className="big-cards">

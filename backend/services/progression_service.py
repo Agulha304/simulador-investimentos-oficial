@@ -410,7 +410,7 @@ def start_game(db: Session, user_id: int, *, mode: str, scenario_key: str | None
         # modo ranqueado: 18 anos, R$ 1.800/mês num subemprego, o mesmo ponto de partida para todos
         from backend.services import career_hub_rules as H0
         scenario_key, sc = None, None
-        cash, salary, age = D("1500"), D("1800"), 18
+        cash, salary, age = D(P.RANKED_START_CASH), D("1800"), 18
         expenses = [P.Expense("Alimentação", "Alimentação", 420, "alimentacao"), P.Expense("Transporte", "Transporte", 180, "transporte"),
                     P.Expense("Contas domésticas", "Contas domésticas", 120, "energia"), P.Expense("Outros", "Outras despesas", 180),
                     P.Expense("Moradia", "Aluguel", 550)]

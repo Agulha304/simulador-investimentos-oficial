@@ -137,7 +137,7 @@ export function NewGamePage() {
               {friends.length === 0 ? <span className="muted small">Você ainda não tem amigos no jogo. Crie a partida e adicione amigos na aba Multiplayer (por nome ou link); depois é só convidá-los.</span>
                 : friends.map((f) => (
                   <div key={f.id} className="row between">
-                    <label className="check"><input type="checkbox" checked={f.id in picked} onChange={(e) => { const n = { ...picked }; if (e.target.checked) n[f.id] = "NONE"; else delete n[f.id]; setPicked(n); }} />{f.name}</label>
+                    <label className="check"><input type="checkbox" checked={f.id in picked} onChange={(e) => { const n = { ...picked }; if (e.target.checked) n[f.id] = "NONE"; else delete n[f.id]; setPicked(n); }} />{f.online ? "🟢 " : "⚪ "}{f.name}</label>
                     {f.id in picked && <select value={picked[f.id]} onChange={(e) => setPicked({ ...picked, [f.id]: e.target.value })}>
                       {Object.entries(RELATION_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
                   </div>))}

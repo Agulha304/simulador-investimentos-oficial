@@ -1,8 +1,10 @@
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, Request, status
 from starlette.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from backend.core.security import decode_access_token
@@ -12,6 +14,17 @@ from backend.models import Game, User
 _bearer = HTTPBearer(auto_error=False)
 
 DbSession = Annotated[Session, Depends(get_db)]
+
+
+ONLINE_WINDOW = timedelta(seconds=100)         # "online" = requisição autenticada nos últimos ~100 s (o site avisa a cada 45 s)
+PRESENCE_THROTTLE = timedelta(seconds=30)      # não grava a cada requisição
+
+
+def _touch_presence(db: Session, user: User) -> None:
+    now = datetime.now(UTC)
+    if user.last_seen_at is None or now - user.last_seen_at > PRESENCE_THROTTLE:
+        db.execute(update(User).where(User.id == user.id).values(last_seen_at=now))     # antes do endpoint: nada pela metade para commitar
+        db.commit()
 
 
 def get_account(
@@ -32,6 +45,7 @@ def get_account(
     user = db.get(User, int(sub))
     if user is None:
         raise unauthorized
+    _touch_presence(db, user)
     return user
 
 

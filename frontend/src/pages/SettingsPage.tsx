@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { RecoveryCodeBox } from "../components/RecoveryCodeBox";
-import { api } from "../services/api";
-import { useAuth } from "../services/auth";
 import { useApi } from "../services/dataCache";
 import { sim, type AccountCategory, type Hub, type SimParams } from "../services/sim";
 
@@ -32,7 +29,6 @@ export function SettingsPage() {
       {err && <div className="alert">{err}</div>}
       <Block k="EXPENSE" title="🛒 Categorias de despesas" hint="Desative as que você não quer usar: elas deixam de aparecer ao lançar despesas. Dá para renomear também." />
       <Block k="INCOME" title="💼 Categorias de receitas" hint="Mesma ideia, para o dinheiro que entra." />
-      <RecoverySettings />
       <SimSettings />
       <section className="panel stack"><h2>➕ Nova categoria</h2>
         <form className="row" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void run(async () => { await sim.addAccountCategory(name.trim(), kind); setName(""); }); }}>
@@ -72,30 +68,6 @@ function SimSettings() {
             <input type="range" min={0} max={3} step={0.1} value={p[k]} onChange={(e) => setP({ ...p, [k]: Number(e.target.value) })} /><span className="muted small">{hint}</span></label>))}
         <div className="row"><button className="btn primary" onClick={() => void save()}>Salvar</button>{msg && <span className="small">{msg}</span>}</div>
         <p className="muted small">⚠️ Preços e crises são de uma economia simulada, não previsões reais.</p></>)}
-    </section>
-  );
-}
-
-
-/** Código de recuperação da senha (esqueci a senha sem e-mail): gera um novo; o anterior deixa de valer. */
-function RecoverySettings() {
-  const { user } = useAuth();
-  const [pw, setPw] = useState("");
-  const [code, setCode] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const gen = async () => {
-    setBusy(true); setErr(null);
-    try { setCode((await api.newRecoveryCode(pw)).recovery_code); setPw(""); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
-  };
-  return (
-    <section className="panel stack"><h2>🔑 Código de recuperação da senha</h2>
-      <p className="muted small" style={{ margin: 0 }}>Se você esquecer a senha, este código permite criar outra <b>sem precisar de e-mail</b> (na tela “Esqueci minha senha”). {user?.has_recovery_code ? "Você já tem um código; gerar outro invalida o anterior." : "Você ainda não tem um código: gere agora e guarde."}</p>
-      {code ? (<><RecoveryCodeBox code={code} /><p className="muted small" style={{ margin: 0 }}>Guarde-o agora: ele não aparece de novo.</p></>) : (
-        <form className="row" onSubmit={(e) => { e.preventDefault(); void gen(); }}>
-          <input type="password" placeholder="Sua senha atual" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" required style={{ maxWidth: 260 }} />
-          <button className="btn primary" disabled={busy || !pw}>{busy ? "Gerando…" : user?.has_recovery_code ? "Gerar novo código" : "Gerar código"}</button></form>)}
-      {err && <div className="alert">{err}</div>}
     </section>
   );
 }

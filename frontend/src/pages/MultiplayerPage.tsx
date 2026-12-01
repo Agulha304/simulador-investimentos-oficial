@@ -51,7 +51,7 @@ export function MultiplayerPage() {
       <section className="card stack">
         <h2>👥 Meus amigos</h2>
         {ov.friends.length === 0 ? <p className="muted small">Você ainda não tem amigos no jogo. Procure pelo nome ou mande o seu link.</p>
-          : <ul className="list-plain">{ov.friends.map((f) => <li key={f.id}><span>🙂 {f.name}</span>
+          : <ul className="list-plain">{ov.friends.map((f) => <li key={f.id}><span><span title={f.online ? "online agora" : "offline"} aria-label={f.online ? "online" : "offline"}>{f.online ? "🟢" : "⚪"}</span> {f.name}{f.online ? <span className="muted small"> · online</span> : null}</span>
             <button className="link-btn" disabled={busy} onClick={() => window.confirm(`Desfazer a amizade com ${f.name}?`) && void act(() => social.friendRemove(f.id), "Amizade desfeita.")}>remover</button></li>)}</ul>}
         {ov.incoming.length > 0 && <>
           <h3>Pedidos recebidos</h3>
@@ -96,7 +96,7 @@ export function MultiplayerPage() {
               <div className="row-gap">
                 <select value={rel[m.id] ?? "__"} onChange={(e) => setRel({ ...rel, [m.id]: e.target.value })}>
                   <option value="__" disabled>Convidar amigo…</option>
-                  {ov.friends.filter((f) => !m.members.some((x) => x.account_id === f.id && x.status !== "DECLINED")).map((f) => <option key={f.id} value={`f${f.id}`}>{f.name}</option>)}
+                  {ov.friends.filter((f) => !m.members.some((x) => x.account_id === f.id && x.status !== "DECLINED")).map((f) => <option key={f.id} value={`f${f.id}`}>{f.online ? "🟢 " : "⚪ "}{f.name}</option>)}
                 </select>
                 <select value={rel[-m.id] ?? "NONE"} onChange={(e) => setRel({ ...rel, [-m.id]: e.target.value })} title="Como ele começa na sua vida">
                   {ov.relations.map((r) => <option key={r} value={r}>{RELATION_LABEL[r] ?? r}</option>)}</select>

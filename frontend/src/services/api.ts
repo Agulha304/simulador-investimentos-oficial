@@ -139,7 +139,7 @@ export interface QuizResult {
 export interface QuoteBrief { asset_id: number; price: Decimal; currency: string; price_brl: Decimal; change_pct: Decimal | null;
   as_of?: string | null; fetched_at?: string | null; stale?: boolean | null }
 
-export interface User { id: number; email: string; name: string; created_at: string; has_recovery_code?: boolean }
+export interface User { id: number; email: string; name: string; created_at: string }
 
 const TOKEN_KEY = "sim.token";
 
@@ -458,13 +458,8 @@ async function rawRequest<T>(path: string, init: RequestInit): Promise<T> {
 }
 
 export const api = {
-  recoveryOptions: () => request<{ recovery_code: boolean; email: boolean }>("/auth/recovery-options"),
-  resetWithCode: (email: string, recovery_code: string, new_password: string) =>
-    request<{ message: string; recovery_code: string }>("/auth/reset-with-code", { method: "POST", body: JSON.stringify({ email, recovery_code, new_password }) }),
-  newRecoveryCode: (password: string) =>
-    request<{ message: string; recovery_code: string }>("/auth/recovery-code", { method: "POST", body: JSON.stringify({ password }) }),
   register: (email: string, name: string, password: string) =>
-    request<{ access_token: string; recovery_code?: string }>("/auth/register", { method: "POST", body: JSON.stringify({ email, name, password }) }),
+    request<{ access_token: string }>("/auth/register", { method: "POST", body: JSON.stringify({ email, name, password }) }),
   login: (email: string, password: string) =>
     request<{ access_token: string }>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
   forgotPassword: (email: string) =>

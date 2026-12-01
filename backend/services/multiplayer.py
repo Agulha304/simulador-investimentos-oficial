@@ -47,6 +47,12 @@ def are_friends(db: Session, a: int, b: int) -> bool:
     return f is not None and f.status == "ACCEPTED"
 
 
+def is_online(u: User) -> bool:
+    from datetime import UTC, datetime
+    from backend.dependencies import ONLINE_WINDOW
+    return u.last_seen_at is not None and datetime.now(UTC) - u.last_seen_at <= ONLINE_WINDOW
+
+
 def search_accounts(db: Session, me: int, q: str) -> list[dict]:
     q = (q or "").strip()
     if len(q) < 2:
@@ -113,6 +119,7 @@ def friends_view(db: Session, me: int) -> dict:
         u = db.get(User, other_id)
         item = {"friendship_id": f.id, "id": other_id, "name": display_name(u)}
         if f.status == "ACCEPTED":
+            item["online"] = is_online(u)                  # só amigos mostram presença
             friends.append(item)
         elif f.requested_by == me:
             outgoing.append(item)

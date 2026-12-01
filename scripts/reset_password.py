@@ -1,7 +1,7 @@
 """Redefine a senha de uma conta direto no banco (para quem perdeu a senha E o código de recuperação). Sem e-mail.
 
 Uso:  .venv/bin/python scripts/reset_password.py <email> <nova_senha>
-Gera também um código de recuperação novo e o imprime (guarde-o)."""
+"""
 import sys
 from pathlib import Path
 
@@ -28,7 +28,6 @@ def main() -> int:
         user.password_hash = hash_password(password)
         db.commit()
         print(f"Senha de {user.email} redefinida.")
-        print("Novo código de recuperação (guarde!):", auth_service.issue_recovery_code(db, user))
     return 0
 
 

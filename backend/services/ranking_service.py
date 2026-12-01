@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.models import Game, GameProfile, Portfolio, PortfolioSnapshot, User
+from backend.services import progression_rules as P
 
 D = Decimal
 PERIOD_DAYS = {"all": None, "30d": 30, "7d": 7}
@@ -110,7 +111,7 @@ def compute(db: Session, board: str, period: str, me_user_id: int, limit: int = 
                 continue
             owner = owners[g.account_id]
         else:
-            if user.id in has_games:          # quem joga partidas é ranqueado por elas, não pela carteira antiga
+            if want == "LIFE" or user.id in has_games:      # patrimônio: só partidas ranqueadas (quem não tem nenhuma entra com o inicial, abaixo)
                 continue
             owner = user
         start = baseline.get(pid, snap.initial_brl) if days else snap.initial_brl
@@ -128,6 +129,11 @@ def compute(db: Session, board: str, period: str, me_user_id: int, limit: int = 
         cur = best.get(r.user.id)
         if cur is None or (r.wealth if board == "wealth" else r.ret) > (cur.wealth if board == "wealth" else cur.ret):
             best[r.user.id] = r
+    if want == "LIFE":                         # toda conta aparece: sem partida ranqueada, entra com o patrimônio inicial do modo ranqueado
+        start = D(P.RANKED_START_CASH).quantize(D("0.01"))
+        for u in users.values():
+            if not u.is_game_world and u.id not in best:
+                best[u.id] = Row(u, start, D("0.00"), D("0.00"))
     rows = list(best.values())
 
     visible = [r for r in rows if r.user.show_in_ranking]

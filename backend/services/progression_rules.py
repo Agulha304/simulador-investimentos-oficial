@@ -7,6 +7,7 @@ Valores em R$ de referência. `index` em despesas = categoria de preços para re
 from dataclasses import dataclass, field
 
 MODES = ("FREE", "CAREER", "RANKED")
+RANKED_START_CASH = 1500          # caixa (= patrimônio) de quem começa uma partida ranqueada; é o que aparece no ranking de quem ainda não jogou
 
 
 @dataclass(frozen=True)

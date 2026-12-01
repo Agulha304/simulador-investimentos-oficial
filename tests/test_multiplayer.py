@@ -612,12 +612,33 @@ def _ranking_names(client, h):
 
 def test_free_multiplayer_gives_nobody_a_ranking_spot(client, auth_headers):
     m = setup_match(client, auth_headers, mode="RANKED", rank_mode="FREE")
-    assert _ranking_names(client, m["a"]) == []
+    entries = client.get("/api/ranking?board=wealth&period=all", headers=m["a"]).json()["entries"]
+    assert [D(e["wealth_brl"]) for e in entries] == [D("1500.00"), D("1500.00")]          # as partidas não contam: só o patrimônio inicial
 
 
 def test_ranked_multiplayer_ranks_only_the_richest(client, auth_headers):
     m = setup_match(client, auth_headers, mode="RANKED", rank_mode="RANKED")
     credit(client, m["ha"], "900000")                                          # a anfitriã fica bem mais rica
     client.get("/api/portfolio", headers=m["ha"])                              # atualiza a foto do patrimônio
-    names = _ranking_names(client, m["a"])
-    assert len(names) == 1
+    entries = client.get("/api/ranking?board=wealth&period=all", headers=m["a"]).json()["entries"]
+    by = {e["nickname"]: D(e["wealth_brl"]) for e in entries}
+    assert by["Ana"] > D("1500.00") and by["Bia"] == D("1500.00")                     # só a mais rica conta; a outra fica no inicial
+
+
+# ------------------------------------------------------------------ presença (amigos online)
+def test_friends_show_online_only_when_recently_seen(client, auth_headers, db):
+    from datetime import UTC, datetime, timedelta
+    from backend.models import User
+    bia = second_user(client)
+    bia_id = client.get(f"{S}/search?q=Bia", headers=auth_headers).json()[0]["id"]
+    client.post(f"{S}/friends/request", headers=auth_headers, json={"user_id": bia_id})
+    fid = client.get(f"{S}/overview", headers=bia).json()["incoming"][0]["friendship_id"]
+    client.post(f"{S}/friends/{fid}/respond", headers=bia, json={"accept": True})
+    client.get("/api/auth/me", headers=bia)                                               # Bia usa o site agora
+    friends = client.get(f"{S}/overview", headers=auth_headers).json()["friends"]
+    assert friends[0]["name"] == "Bia" and friends[0]["online"] is True
+    db.query(User).filter(User.id == bia_id).update({"last_seen_at": datetime.now(UTC) - timedelta(minutes=10)})
+    db.commit()
+    assert client.get(f"{S}/overview", headers=auth_headers).json()["friends"][0]["online"] is False
+    # quem não é amigo não mostra presença (nem na busca)
+    assert all("online" not in x for x in client.get(f"{S}/search?q=Bia", headers=auth_headers).json())

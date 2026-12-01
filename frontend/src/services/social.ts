@@ -3,7 +3,7 @@ import { request } from "./api";
 
 const post = (body: unknown = {}) => ({ method: "POST", body: JSON.stringify(body) });
 
-export interface FriendRow { friendship_id: number; id: number; name: string }
+export interface FriendRow { friendship_id: number; id: number; name: string; online?: boolean }
 export interface MatchMember { account_id: number; name: string; status: "INVITED" | "JOINED" | "DECLINED"; relation: string; game_name: string | null; host: boolean; month: string | null; commander: boolean }
 export interface MatchRow { id: number; name: string; my_status: "INVITED" | "JOINED"; my_game_id: number | null; i_am_host: boolean; host: string; relation: string; members: MatchMember[]; rank_mode: "FREE" | "RANKED"; time_mode: "INDEPENDENT" | "SYNC" }
 export interface SocialOverview { friends: FriendRow[]; incoming: FriendRow[]; outgoing: FriendRow[]; link_token: string | null; matches: MatchRow[]; relations: string[] }

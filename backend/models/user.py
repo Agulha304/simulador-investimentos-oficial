@@ -16,11 +16,7 @@ class User(Base):
     ranking_nickname: Mapped[str | None] = mapped_column(String(24))          # apelido público no ranking
     show_in_ranking: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     is_game_world: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")   # usuário-sombra de uma partida
-    recovery_code_hash: Mapped[str | None] = mapped_column(String(255))       # hash do código de recuperação (esqueci a senha sem e-mail)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))     # presença: última requisição autenticada (amigos online)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-    @property
-    def has_recovery_code(self) -> bool:
-        return bool(self.recovery_code_hash)
 
     portfolio: Mapped["Portfolio"] = relationship(back_populates="user", uselist=False)  # noqa: F821
