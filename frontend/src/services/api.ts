@@ -139,7 +139,7 @@ export interface QuizResult {
 export interface QuoteBrief { asset_id: number; price: Decimal; currency: string; price_brl: Decimal; change_pct: Decimal | null;
   as_of?: string | null; fetched_at?: string | null; stale?: boolean | null }
 
-export interface User { id: number; email: string; name: string; created_at: string }
+export interface User { id: number; email: string; name: string; created_at: string; tutorial_done?: boolean }
 
 const TOKEN_KEY = "sim.token";
 
@@ -462,6 +462,7 @@ export const api = {
     request<{ access_token: string }>("/auth/register", { method: "POST", body: JSON.stringify({ email, name, password }) }),
   login: (email: string, password: string) =>
     request<{ access_token: string }>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
+  tutorialDone: () => request<User>("/auth/tutorial-done", { method: "POST", body: "{}" }),
   forgotPassword: (email: string) =>
     request<{ message: string }>("/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) }),
   resetPassword: (token: string, new_password: string) =>

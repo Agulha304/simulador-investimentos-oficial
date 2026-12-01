@@ -48,7 +48,7 @@ export function LifePage() {
       <div className="seg compact tabs">
         <button className={tab === "status" ? "on" : ""} onClick={() => setTab("status")}>Situação</button>
         <button className={tab === "people" ? "on" : ""} onClick={() => setTab("people")}>Pessoas ({life.relationships.filter((r) => r.stage !== "ENDED").length})</button>
-        <button className={tab === "calendar" ? "on" : ""} onClick={() => setTab("calendar")}>Calendário</button>
+        <button className={tab === "calendar" ? "on" : ""} data-tour="life-tab-calendar" onClick={() => setTab("calendar")}>Calendário</button>
         <button className={tab === "family" ? "on" : ""} onClick={() => setTab("family")}>Família e filhos</button>
       </div>
 
@@ -71,7 +71,7 @@ export function LifePage() {
             </div>
             <p className="muted small">Tempo livre neste mês: <b className="num">{a.free_hours_left}h</b> de {a.free_hours_total}h. Atividades e convivência consomem horas.</p>
           </section>
-          <section className="card stack">
+          <section className="card stack" data-tour="life-choices">
             <h2>Como você quer viver</h2>
             <div className="cols-2">
               {Object.entries(CHOICE_LABEL).map(([k, [label, opts]]) => (
@@ -82,7 +82,7 @@ export function LifePage() {
             </div>
             <p className="muted small">Não há opção “sempre melhor”: trabalhar mais rende mais e cobra tempo e saúde; investir em saúde e lazer custa dinheiro.</p>
           </section>
-          <section className="card stack">
+          <section className="card stack" data-tour="life-activities">
             <h2>Atividades sociais</h2>
             <p className="muted small">Atividades gratuitas também funcionam para conhecer pessoas.</p>
             <div className="row">{life.activities.map((x) => (
@@ -232,7 +232,7 @@ function CalendarTab() {
   if (!c) return <div className="muted">Carregando calendário…</div>;
   const COL = ["#7c6cff", "#4cc9f0", "#3ee59a", "#ffd23f", "#ff9f43", "#c13cff", "#ff6482", "#8bd3dd", "#f4a261"];
   return (
-    <section className="card stack">
+    <section className="card stack" data-tour="life-calendar">
       <h2>🗓️ Seu calendário do mês</h2>
       <p className="muted small" style={{ margin: 0 }}>Um mês tem {c.total} horas. Veja onde o seu tempo está indo: trabalho, estudos, atividades e o que sobra de tempo livre.</p>
       {c.overloaded && <div className="alert">⚠️ Você está sobrecarregado(a): quase não sobra tempo livre. Isso aumenta o estresse e pode causar doenças e burnout.</div>}

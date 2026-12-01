@@ -520,3 +520,16 @@ img, svg, canvas, video { max-width: 100%; }
   .stat-label { font-size: 11px; }
 }
 @media (max-width: 480px) { .stat-grid { grid-template-columns: 1fr; } }
+
+/* ---------------------------------------------------------------- tutorial guiado (GameTour) */
+.tour-block { position: fixed; z-index: 2000; background: rgba(8, 6, 30, .74); }
+.tour-block.clear { background: transparent; }
+.tour-ring { position: fixed; z-index: 2001; pointer-events: none; border: 3px solid var(--accent); border-radius: 14px; box-shadow: 0 0 0 4px rgba(255, 210, 63, .28); animation: tourPulse 1.5s ease-in-out infinite; }
+@keyframes tourPulse { 0%, 100% { box-shadow: 0 0 0 3px rgba(255, 210, 63, .25); } 50% { box-shadow: 0 0 0 9px rgba(255, 210, 63, .08); } }
+.tour-card { position: fixed; z-index: 2002; background: var(--surface-2); border: 3px solid var(--accent); border-radius: 18px; padding: 14px 16px; box-shadow: 0 10px 0 rgba(0, 0, 0, .3); display: flex; flex-direction: column; gap: 6px; max-height: calc(100vh - 24px); overflow-y: auto; }
+.tour-card h3 { margin: 0; font-size: 1.1rem; } .tour-card p { margin: 0; font-size: 14px; line-height: 1.45; }
+.tour-count { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
+.tour-hint { color: var(--accent); font-weight: 800; }
+.tour-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; }
+@media (prefers-reduced-motion: reduce) { .tour-ring { animation: none; } }
+[data-tour] { scroll-margin-top: 96px; scroll-margin-bottom: 24px; }       /* o tutorial rola até o alvo sem deixá-lo atrás do topo fixo */

@@ -8,6 +8,7 @@ interface AuthState {
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, name: string, password: string) => Promise<void>;
   logout: () => void;
+  finishTutorial: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -44,9 +45,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     tokenStore.set((await api.register(email, name, password)).access_token);
     await loadMe();
   };
+  const finishTutorial = async () => {
+    setUser((u) => (u ? { ...u, tutorial_done: true } : u));          // some na hora; o servidor guarda para as próximas vezes
+    try { setUser(await api.tutorialDone()); } catch { /* sem rede: aparece de novo na próxima vez */ }
+  };
   const logout = () => { tokenStore.clear(); clearCache(); setUser(null); };
 
-  return <AuthContext.Provider value={{ user, loading, login, register, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, loading, login, register, logout, finishTutorial }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthState {

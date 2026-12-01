@@ -4,7 +4,9 @@ import { fmtMonth } from "../lib/format";
 import { gameStore, useActiveGame } from "../services/gameStore";
 import { useApi } from "../services/dataCache";
 import { sim, type GameSummary } from "../services/sim";
+import { useAuth } from "../services/auth";
 import { EndScreen } from "./EndScreen";
+import { GameTour } from "./GameTour";
 import { InvestNudge } from "./InvestNudge";
 import { SearchBar } from "./SearchBar";
 
@@ -43,6 +45,7 @@ export function GameLayout() {
   const loc = useLocation();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const { user, finishTutorial } = useAuth();
   const [version, setVersion] = useState(0); // incrementa após avançar o mês: remonta a página atual (sem recarregar o navegador)
 
   // um único GET /games/{id}, compartilhado (cache) com TrainingHome; refeito sozinho após qualquer mutação
@@ -58,8 +61,11 @@ export function GameLayout() {
     setBusy(true); setErr(null);
     try { await sim.trainAdvance(active.id, 1); setVersion((v) => v + 1); } catch (e) { setErr(e instanceof Error ? e.message : "Erro"); } finally { setBusy(false); }
   };
+  // tutorial só na primeira partida de vida de cada conta (concluir ou pular grava no servidor e não volta)
+  const showTour = !training && !!g?.started && !g?.ended && user?.tutorial_done === false;
   return (
     <div className="game-shell">
+      {showTour && <GameTour onFinish={() => void finishTutorial()} />}
       <header className="game-top">
         <button className="btn ghost small exit" onClick={() => { gameStore.set(null); nav("/"); }}>⬅ Sair da partida</button>
         <div className="game-title"><span className={`tag ${training ? "train" : "life"}`}>{training ? "🧪 Treino" : g?.multiplayer ? "🎮 Vida · 🤝 Multiplayer" : "🎮 Vida"}</span>{!training && g?.mode === "RANKED" && <span className="tag ranked">🏆 Ranqueado</span>}<b>{active.name}</b></div>
@@ -69,7 +75,7 @@ export function GameLayout() {
             <button className="btn primary small" disabled={busy || g.at_present} onClick={() => void advance()}>⏭ Avançar 1 mês</button></>}
           {!training && g?.age != null && <span className="chip">🎂 {g.age} anos</span>}
           {!training && g?.month && <><span className="chip">📅 {fmtMonth(g.month)}</span>
-            {!g?.ended && <Link className="btn primary small" to="/orcamento">⏭ Passar o mês</Link>}</>}
+            {!g?.ended && <Link className="btn primary small" to="/orcamento" data-tour="pass-month">⏭ Passar o mês</Link>}</>}
         </div>
       </header>
       {!training && g?.ended && <EndScreen reason={g.ended} name={g.name} age={g.age} />}
@@ -80,7 +86,7 @@ export function GameLayout() {
         <nav className="game-nav" aria-label="Menu da partida">
           {items.map((n) => {
             const on = "group" in n && n.group ? inInvest : loc.pathname === n.to || loc.pathname.startsWith(`${n.to}/`);
-            return <NavLink key={n.to} to={n.to} className={`gnav${on ? " on" : ""}`}><span className="gnav-icon" aria-hidden>{n.icon}</span><span className="gnav-label">{n.label}</span>{"star" in n && n.star ? <span className="gnav-dot" title="Faça todo mês">!</span> : null}</NavLink>;
+            return <NavLink key={n.to} to={n.to} data-tour={`nav-${n.to.slice(1)}`} className={`gnav${on ? " on" : ""}`}><span className="gnav-icon" aria-hidden>{n.icon}</span><span className="gnav-label">{n.label}</span>{"star" in n && n.star ? <span className="gnav-dot" title="Faça todo mês">!</span> : null}</NavLink>;
           })}
         </nav>
         <main className="game-main">

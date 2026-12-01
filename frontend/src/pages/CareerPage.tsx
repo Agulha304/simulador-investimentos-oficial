@@ -28,7 +28,7 @@ export function CareerPage() {
       <header className="page-head"><div><h1>💼 Carreira</h1><p className="muted">Seu trabalho, quanto você ganha, vagas para se candidatar, freelas e o seu currículo. Cursos e faculdades ficam em <b>Educação</b>.</p></div></header>
       {err && <div className="alert">{err}</div>}
       {note && <Toast text={note} onClose={() => setNote(null)} />}
-      <div className="seg compact tabs">
+      <div className="seg compact tabs" data-tour="career-tabs">
         {([["now", "Minha carreira"], ["search", "Procurar emprego"], ["freela", "Freelas"], ["resume", "Currículo"], ["artist", "Artista"], ["politics", "Política"]] as [Tab, string][]).map(([k, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {tab === "now" && <Now c={c} busy={busy} act={act} />}

@@ -63,7 +63,7 @@ export function BudgetPage() {
           <h1>Orçamento</h1>
           <p className="muted">{ov.account.name} · mês do simulador: <b>{fmtMonth(m.ref_month)}</b></p>
         </div>
-        <button className="btn primary" onClick={() => void startClose()}>Fechar mês e avançar ▸</button>
+        <button className="btn primary" data-tour="close-month" onClick={() => void startClose()}>Fechar mês e avançar ▸</button>
       </header>
 
       {error && <div className="alert">{error}</div>}
@@ -76,7 +76,7 @@ export function BudgetPage() {
 
       {tab === "month" && (
         <>
-          <section className="stats-grid">
+          <section className="stats-grid" data-tour="budget-summary">
             <StatCard label="Saldo disponível" value={fmtBRL(ov.account.balance)} emphasis />
             <StatCard label="Receitas do mês" value={fmtBRL(m.realized_income)} sub={`previsto ${fmtBRL(m.forecast_income)}`} tone="up" />
             <StatCard label="Despesas do mês" value={fmtBRL(m.realized_expense)} sub={`previsto ${fmtBRL(m.forecast_expense)}`} />
@@ -105,7 +105,7 @@ export function BudgetPage() {
 
           <section className="card">
             <div className="row"><h2>Movimentações de {fmtMonth(m.ref_month)}</h2>
-              <button className="btn small primary" onClick={() => setEntryModal({ preset: null })}>+ Registrar movimentação</button>
+              <button className="btn small primary" data-tour="register-entry" onClick={() => setEntryModal({ preset: null })}>+ Registrar movimentação</button>
             </div>
             <EntriesTable entries={entries} canReverse onReverse={(e) => act(() => api.budgetReverseEntry(e.id), "Estorno registrado.")} />
           </section>
@@ -150,7 +150,7 @@ function BudgetTable({ month, onAdd, onEdit, onRegister, onRemove, onExample }: 
 }) {
   const groups: { kind: FlowKind; title: string }[] = [{ kind: "INCOME", title: "Receitas" }, { kind: "EXPENSE", title: "Despesas" }];
   return (
-    <section className="card">
+    <section className="card" data-tour="budget-table">
       <div className="row">
         <h2>Orçamento de {fmtMonth(month.ref_month)}</h2>
         <button className="btn small primary" onClick={onAdd}>+ Adicionar item</button>

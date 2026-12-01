@@ -28,6 +28,7 @@ class UserOut(BaseModel):
     email: str
     name: str
     created_at: datetime
+    tutorial_done: bool = True
 
 
 class ForgotPasswordRequest(BaseModel):

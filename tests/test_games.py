@@ -150,3 +150,12 @@ def test_performance_recommends_lessons_for_what_the_player_is_doing_wrong(clien
     j = client.get("/api/performance?range=all", headers=h).json()
     ids = [x["lesson_id"] for x in j["recommended_lessons"]]
     assert "m5-l2" in ids and "m7-l1" in ids and "m1-l4" not in ids
+
+
+def test_tutorial_flag_is_off_until_done_and_stays_done(client, auth_headers):
+    assert client.get("/api/auth/me", headers=auth_headers).json()["tutorial_done"] is False
+    r = client.post("/api/auth/tutorial-done", headers=auth_headers)
+    assert r.status_code == 200 and r.json()["tutorial_done"] is True
+    assert client.post("/api/auth/tutorial-done", headers=auth_headers).json()["tutorial_done"] is True       # idempotente
+    assert client.get("/api/auth/me", headers=auth_headers).json()["tutorial_done"] is True
+    assert client.post("/api/auth/tutorial-done").status_code == 401

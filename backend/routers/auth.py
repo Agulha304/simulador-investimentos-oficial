@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
 
 from backend.core.security import create_access_token
@@ -62,3 +64,13 @@ def reset_password(body: ResetPasswordRequest, db: DbSession):
     except auth_service.InvalidResetTokenError:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Link inválido ou expirado. Peça um novo.") from None
     return MessageResponse(message="Senha redefinida com sucesso. Faça login com a nova senha.")
+
+
+@router.post("/tutorial-done", response_model=UserOut)
+def tutorial_done(user: CurrentUser, db: DbSession):
+    """O tutorial da primeira partida foi concluído ou pulado: não aparece mais."""
+    if user.tutorial_done_at is None:
+        user.tutorial_done_at = datetime.now(UTC)
+        db.commit()
+        db.refresh(user)
+    return user

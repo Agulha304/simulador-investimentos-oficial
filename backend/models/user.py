@@ -17,6 +17,11 @@ class User(Base):
     show_in_ranking: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     is_game_world: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")   # usuário-sombra de uma partida
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))     # presença: última requisição autenticada (amigos online)
+    tutorial_done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # tutorial da primeira partida concluído ou pulado
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    @property
+    def tutorial_done(self) -> bool:
+        return self.tutorial_done_at is not None
 
     portfolio: Mapped["Portfolio"] = relationship(back_populates="user", uselist=False)  # noqa: F821
