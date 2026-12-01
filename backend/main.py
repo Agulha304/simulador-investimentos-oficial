@@ -38,7 +38,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="Allways",
+    title="AllWays",
     description="Simulador educacional — nenhuma operação envolve dinheiro real.",
     version="0.9.0",
     lifespan=lifespan,

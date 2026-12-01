@@ -36,7 +36,7 @@ def test_mailgun_posts_the_reset_link_with_basic_auth(monkeypatch):
     assert seen["url"] == "https://api.mailgun.net/v3/mg.exemplo.com/messages"
     assert seen["auth"] == ("api", "key-123")
     d = seen["data"]
-    assert d["to"] == "ana@example.com" and d["from"] == "Allways <postmaster@mg.exemplo.com>"
+    assert d["to"] == "ana@example.com" and d["from"] == "AllWays <postmaster@mg.exemplo.com>"
     assert "https://site.exemplo.com/redefinir-senha?token=TOKEN123" in d["text"]
 
 

@@ -25,7 +25,7 @@ export function ForgotPasswordPage() {
   return (
     <div className="auth-wrap">
       <form className="card auth-card" onSubmit={onSubmit}>
-        <div className="brand big"><span className="brand-mark">◆</span><span>All<b>ways</b></span></div>
+        <div className="brand big"><span className="brand-mark">◆</span><span>All<b>Ways</b></span></div>
         <h1>Esqueci minha senha</h1>
         {sent ? (
           <div className="alert info">Se o e-mail existir, enviaremos um link para redefinir a senha. O link vale por 1 hora; confira também a caixa de spam.</div>

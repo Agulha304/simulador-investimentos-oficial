@@ -32,7 +32,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   return (
     <div className="auth-wrap">
       <form className="card auth-card" onSubmit={onSubmit}>
-        <div className="brand big"><span className="brand-mark">◆</span><span>All<b>ways</b></span></div>
+        <div className="brand big"><span className="brand-mark">◆</span><span>All<b>Ways</b></span></div>
         <h1>{isLogin ? "Entrar" : "Criar conta"}</h1>
         <p className="muted">
           {isLogin ? "Acesse sua carteira simulada." : "Você começa com R$ 100.000,00 virtuais para praticar."}

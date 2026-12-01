@@ -130,7 +130,7 @@ function doPost(e) {
   try {
     const d = JSON.parse(e.postData.contents);
     if (d.secret !== SECRET) return out({ ok: false, error: "forbidden" });
-    MailApp.sendEmail({ to: d.to, subject: d.subject, body: d.body, name: d.name || "Allways" });
+    MailApp.sendEmail({ to: d.to, subject: d.subject, body: d.body, name: d.name || "AllWays" });
     return out({ ok: true });
   } catch (err) { return out({ ok: false, error: String(err) }); }
 }
@@ -152,7 +152,7 @@ O link de redefinição também pode ser enviado pelo **Mailgun** (API HTTPS, fu
 | `MAILGUN_API_KEY` | (painel do Mailgun > API keys) | segredo: só no painel do Render |
 | `MAILGUN_DOMAIN` | `sandboxXXXX.mailgun.org` ou `mg.seudominio.com` | domínio de envio |
 | `MAILGUN_BASE_URL` | `https://api.mailgun.net/v3` | conta na UE: `https://api.eu.mailgun.net/v3` |
-| `MAILGUN_FROM` | `Allways <nao-responda@mg.seudominio.com>` | vazio = `postmaster@MAILGUN_DOMAIN` |
+| `MAILGUN_FROM` | `AllWays <nao-responda@mg.seudominio.com>` | vazio = `postmaster@MAILGUN_DOMAIN` |
 
 Domínio **sandbox** do Mailgun só envia para até 5 destinatários previamente autorizados (Sending > Domain settings > Authorized Recipients);
 para qualquer usuário receber, é preciso um domínio próprio verificado (SPF/DKIM). Com `MAILGUN_API_KEY` e `MAILGUN_DOMAIN` preenchidos o
@@ -167,7 +167,7 @@ O link de redefinição também pode ir por SMTP. No Render (Environment) config
 | `SMTP_HOST` | `smtp-relay.brevo.com` | vazio = e-mail desligado |
 | `SMTP_PORT` | `587` | 587 usa STARTTLS; 465 usa SSL direto |
 | `SMTP_USER` / `SMTP_PASSWORD` | (do provedor) | segredos: só no painel do Render, nunca no repositório |
-| `SMTP_FROM` | `Allways <nao-responda@seudominio.com>` | vazio = usa `SMTP_USER`; o domínio deve estar verificado (SPF/DKIM) no provedor |
+| `SMTP_FROM` | `AllWays <nao-responda@seudominio.com>` | vazio = usa `SMTP_USER`; o domínio deve estar verificado (SPF/DKIM) no provedor |
 | `SMTP_STARTTLS` | `true` | |
 
 Provedores recomendados: Brevo (plano grátis ~300 e-mails/dia), Resend ou Mailgun (SMTP) e, para testes, Gmail com **senha de app**

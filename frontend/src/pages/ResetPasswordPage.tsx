@@ -36,7 +36,7 @@ export function ResetPasswordPage() {
   return (
     <div className="auth-wrap">
       <form className="card auth-card" onSubmit={onSubmit}>
-        <div className="brand big"><span className="brand-mark">◆</span><span>All<b>ways</b></span></div>
+        <div className="brand big"><span className="brand-mark">◆</span><span>All<b>Ways</b></span></div>
         <h1>Redefinir senha</h1>
         {!token ? (
           <div className="alert">Link inválido ou expirado. <Link to="/esqueci-senha">Peça um novo</Link>.</div>

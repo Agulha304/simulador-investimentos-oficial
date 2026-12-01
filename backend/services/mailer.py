@@ -21,7 +21,7 @@ from backend.config import get_settings
 
 log = logging.getLogger(__name__)
 
-RESET_SUBJECT = "Redefinição de senha - Allways"
+RESET_SUBJECT = "Redefinição de senha - AllWays"
 
 
 def build_reset_link(token: str) -> str:
@@ -31,7 +31,7 @@ def build_reset_link(token: str) -> str:
 def build_reset_body(name: str, link: str) -> str:
     return (
         f"Olá, {name}!\n\n"
-        "Recebemos um pedido para redefinir a senha da sua conta no Allways.\n"
+        "Recebemos um pedido para redefinir a senha da sua conta no AllWays.\n"
         "Para criar uma nova senha, acesse o link abaixo:\n\n"
         f"{link}\n\n"
         "Este link é válido por 1 hora e só pode ser usado uma vez.\n\n"
@@ -75,7 +75,7 @@ class AppsScriptMailer:
         s = get_settings()
         try:
             r = httpx.post(s.email_webhook_url, timeout=30, follow_redirects=True,
-                           json={"secret": s.email_webhook_secret, "to": to_email, "subject": RESET_SUBJECT, "name": "Allways",
+                           json={"secret": s.email_webhook_secret, "to": to_email, "subject": RESET_SUBJECT, "name": "AllWays",
                                  "body": build_reset_body(name, build_reset_link(token))})
             ok = r.status_code < 400
             try:
@@ -93,7 +93,7 @@ class MailgunMailer:
 
     def send_password_reset(self, to_email: str, name: str, token: str) -> None:
         s = get_settings()
-        sender = s.mailgun_from or f"Allways <postmaster@{s.mailgun_domain}>"
+        sender = s.mailgun_from or f"AllWays <postmaster@{s.mailgun_domain}>"
         try:
             r = httpx.post(f"{s.mailgun_base_url.rstrip('/')}/{s.mailgun_domain}/messages", auth=("api", s.mailgun_api_key), timeout=15,
                            data={"from": sender, "to": to_email, "subject": RESET_SUBJECT, "text": build_reset_body(name, build_reset_link(token))})

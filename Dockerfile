@@ -1,4 +1,4 @@
-# Backend do Allways (FastAPI + workers APScheduler no mesmo processo).
+# Backend do AllWays (FastAPI + workers APScheduler no mesmo processo).
 # Rode UMA instância só: os workers (stop loss, proventos, renda fixa, snapshots) vivem dentro do app.
 # 1) gera o site (React) ...
 FROM node:22-slim AS web
