@@ -1,5 +1,6 @@
 """Envio de e-mail (hoje só a redefinição de senha), com dois backends:
 
+- MailgunMailer: API HTTPS do Mailgun (MAILGUN_API_KEY + MAILGUN_DOMAIN); tem prioridade.
 - SmtpMailer: smtplib (STARTTLS na porta 587, SSL direto na 465), configurado por SMTP_* no ambiente.
 - LogMailer (fallback sem SMTP_HOST): em desenvolvimento LOGA o link; em produção loga só um aviso, SEM o token.
 
@@ -12,6 +13,8 @@ import ssl
 from email.message import EmailMessage
 from email.utils import formataddr, parseaddr
 from typing import Protocol
+
+import httpx
 
 from backend.config import get_settings
 
@@ -64,16 +67,34 @@ class SmtpMailer:
             log.error("falha ao enviar e-mail de redefinição de senha (%s)", type(exc).__name__)
 
 
+class MailgunMailer:
+    """Envia pela API do Mailgun (POST /{domínio}/messages, autenticação básica `api:CHAVE`)."""
+
+    def send_password_reset(self, to_email: str, name: str, token: str) -> None:
+        s = get_settings()
+        sender = s.mailgun_from or f"SimulaInvest <postmaster@{s.mailgun_domain}>"
+        try:
+            r = httpx.post(f"{s.mailgun_base_url.rstrip('/')}/{s.mailgun_domain}/messages", auth=("api", s.mailgun_api_key), timeout=15,
+                           data={"from": sender, "to": to_email, "subject": RESET_SUBJECT, "text": build_reset_body(name, build_reset_link(token))})
+            if r.status_code >= 400:     # 401 = chave errada; 403 = domínio sandbox só envia para destinatários autorizados
+                log.error("Mailgun recusou o e-mail de redefinição de senha (HTTP %s)", r.status_code)
+        except Exception as exc:   # noqa: BLE001 - nunca vazar token/e-mail no log
+            log.error("falha ao enviar e-mail de redefinição de senha pelo Mailgun (%s)", type(exc).__name__)
+
+
 class LogMailer:
     def send_password_reset(self, to_email: str, name: str, token: str) -> None:
         if get_settings().environment.lower() == "production":
-            log.warning("SMTP não configurado: e-mail de redefinição NÃO enviado")
+            log.warning("e-mail não configurado (Mailgun/SMTP): e-mail de redefinição NÃO enviado")
             return
         log.info("[dev] link de redefinição de senha para %s: %s", to_email, build_reset_link(token))
 
 
 def get_mailer() -> Mailer:
-    return SmtpMailer() if get_settings().smtp_host else LogMailer()
+    s = get_settings()
+    if s.mailgun_api_key and s.mailgun_domain:
+        return MailgunMailer()
+    return SmtpMailer() if s.smtp_host else LogMailer()
 
 
 def send_password_reset_safe(to_email: str, name: str, token: str) -> None:

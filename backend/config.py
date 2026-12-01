@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     # E-mail (redefinição de senha). Sem SMTP_HOST o app só LOGA o link em desenvolvimento (ver services/mailer.py).
     # APP_BASE_URL = endereço PÚBLICO do frontend; o link enviado é ${APP_BASE_URL}/redefinir-senha?token=...
     app_base_url: str = "http://localhost:5173"
+    # Mailgun (API HTTPS: funciona em hospedagens que bloqueiam SMTP, como o plano grátis do Render). Tem prioridade sobre SMTP_*.
+    mailgun_api_key: str = ""      # "Private API key" do Mailgun (ou uma Sending API key)
+    mailgun_domain: str = ""       # domínio de envio do Mailgun (ex.: sandboxXXXX.mailgun.org ou mg.seudominio.com)
+    mailgun_base_url: str = "https://api.mailgun.net/v3"      # conta na região da UE: https://api.eu.mailgun.net/v3
+    mailgun_from: str = ""         # ex.: "SimulaInvest <nao-responda@mg.seudominio.com>"; vazio = postmaster@MAILGUN_DOMAIN
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""

@@ -117,7 +117,22 @@ for f in media/captions/*.vtt; do npx wrangler r2 object put "simulador-media/ca
 
 ## E-mail de "Esqueci minha senha"
 
-O link de redefinição é enviado por SMTP. No Render (Environment) configure:
+O link de redefinição é enviado pelo **Mailgun** (API HTTPS, funciona no Render grátis) ou, alternativamente, por SMTP. No Render (Environment) configure:
+
+| Variável | Exemplo | Observação |
+|---|---|---|
+| `APP_BASE_URL` | `https://wealthy-simulator.giuliapeluzzos.workers.dev` | endereço PÚBLICO do frontend (sem `/` no fim) |
+| `MAILGUN_API_KEY` | (painel do Mailgun > API keys) | segredo: só no painel do Render |
+| `MAILGUN_DOMAIN` | `sandboxXXXX.mailgun.org` ou `mg.seudominio.com` | domínio de envio |
+| `MAILGUN_BASE_URL` | `https://api.mailgun.net/v3` | conta na UE: `https://api.eu.mailgun.net/v3` |
+| `MAILGUN_FROM` | `SimulaInvest <nao-responda@mg.seudominio.com>` | vazio = `postmaster@MAILGUN_DOMAIN` |
+
+Domínio **sandbox** do Mailgun só envia para até 5 destinatários previamente autorizados (Sending > Domain settings > Authorized Recipients);
+para qualquer usuário receber, é preciso um domínio próprio verificado (SPF/DKIM). Com `MAILGUN_API_KEY` e `MAILGUN_DOMAIN` preenchidos o
+Mailgun tem prioridade sobre o SMTP abaixo.
+
+### Alternativa: SMTP
+O link de redefinição também pode ir por SMTP. No Render (Environment) configure:
 
 | Variável | Exemplo | Observação |
 |---|---|---|
@@ -132,7 +147,7 @@ Provedores recomendados: Brevo (plano grátis ~300 e-mails/dia), Resend ou Mailg
 (`smtp.gmail.com:587`, exige verificação em duas etapas). Prefira um domínio próprio verificado: remetentes sem SPF/DKIM caem no spam.
 
 Sem `SMTP_HOST`: em desenvolvimento o link só é LOGADO no servidor; em produção é logado o aviso
-`SMTP não configurado: e-mail de redefinição NÃO enviado` (o token nunca vai para log de produção).
+`e-mail não configurado (Mailgun/SMTP): e-mail de redefinição NÃO enviado` (o token nunca vai para log de produção).
 
 Segurança: token aleatório (`secrets.token_urlsafe(32)`), guardado só como SHA-256 (`password_reset_tokens`), válido por 1 h e de uso único;
 um novo pedido invalida os anteriores. Rate limit (tabela `password_reset_requests`, vale entre instâncias): 3 pedidos/h por e-mail
