@@ -533,3 +533,18 @@ img, svg, canvas, video { max-width: 100%; }
 .tour-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) { .tour-ring { animation: none; } }
 [data-tour] { scroll-margin-top: 96px; scroll-margin-bottom: 24px; }       /* o tutorial rola até o alvo sem deixá-lo atrás do topo fixo */
+
+/* celular: cabeçalho da partida limpo — [⬅ Sair] [nome da vida] [👥] e, embaixo, [🎂 idade · 📅 mês] [⏭ Passar o mês] */
+@media (max-width: 860px) {
+  .game-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "exit title friends" "date date date"; gap: 8px 10px; align-items: center; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top)); }
+  .game-top .exit { grid-area: exit; order: 0; flex: none; }
+  .game-title { grid-area: title; order: 0; flex: none; justify-content: center; min-width: 0; font-size: 1.05rem; }
+  .game-title .tag { display: none; }                                     /* "Vida", "Multiplayer", "Ranqueado": ficam só no computador */
+  .game-title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .friends-link { grid-area: friends; order: 0; margin-left: 0; }
+  .game-date { grid-area: date; order: 0; flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+  .game-meta { display: flex; align-items: center; gap: 14px; min-width: 0; font-weight: 800; }
+  .game-meta .chip { border: 0; background: none; padding: 0; font-size: 14px; white-space: nowrap; }
+  .game-date .btn.primary { margin-left: 0; white-space: nowrap; }
+}
+@media (min-width: 861px) { .game-meta { display: contents; } }

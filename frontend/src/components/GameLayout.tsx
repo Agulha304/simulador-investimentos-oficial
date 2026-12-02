@@ -67,15 +67,18 @@ export function GameLayout() {
     <div className="game-shell">
       {showTour && <GameTour onFinish={() => void finishTutorial()} />}
       <header className="game-top">
-        <button className="btn ghost small exit" onClick={() => { gameStore.set(null); nav("/"); }}>⬅ Sair da partida</button>
+        <button className="btn ghost small exit" onClick={() => { gameStore.set(null); nav("/"); }}>⬅ Sair<span className="hide-sm"> da partida</span></button>
         <div className="game-title"><span className={`tag ${training ? "train" : "life"}`}>{training ? "🧪 Treino" : g?.multiplayer ? "🎮 Vida · 🤝 Multiplayer" : "🎮 Vida"}</span>{!training && g?.mode === "RANKED" && <span className="tag ranked">🏆 Ranqueado</span>}<b>{active.name}</b></div>
         {!training && <Link className="btn ghost small friends-link" to="/multiplayer" title="Amigos e multiplayer">👥<span className="hide-sm"> Amigos</span></Link>}
         <div className="game-date">
           {training && g?.market_date && <><span className="chip">📅 {fmtMonth(g.market_date)} · dados reais</span>
             <button className="btn primary small" disabled={busy || g.at_present} onClick={() => void advance()}>⏭ Avançar 1 mês</button></>}
-          {!training && g?.age != null && <span className="chip">🎂 {g.age} anos</span>}
-          {!training && g?.month && <><span className="chip">📅 {fmtMonth(g.month)}</span>
-            {!g?.ended && <Link className="btn primary small" to="/orcamento" data-tour="pass-month">⏭ Passar o mês</Link>}</>}
+          {!training && (g?.age != null || g?.month) && (
+            <div className="game-meta">
+              {g?.age != null && <span className="chip">🎂 {g.age} anos</span>}
+              {g?.month && <span className="chip">📅 {fmtMonth(g.month)}</span>}
+            </div>)}
+          {!training && g?.month && !g?.ended && <Link className="btn primary small" to="/orcamento" data-tour="pass-month">⏭ Passar o mês</Link>}
         </div>
       </header>
       {!training && g?.ended && <EndScreen reason={g.ended} name={g.name} age={g.age} />}
