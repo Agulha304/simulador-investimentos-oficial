@@ -35,6 +35,7 @@ class LifeProfile(Base):
     satisfaction: Mapped[int] = mapped_column(Integer, default=60)
     social: Mapped[int] = mapped_column(Integer, default=40)
     charisma: Mapped[int] = mapped_column(Integer, default=30, server_default="30")        # 0..100: amizades, política, arte, canais e imagem
+    company_hours: Mapped[int] = mapped_column(Integer, default=0, server_default="0")      # horas/mês gastas administrando as próprias empresas (0 com CEO)
     charisma_xp: Mapped[int] = mapped_column(Integer, default=0, server_default="0")       # pontos acumulados (cada 20 = +1 de carisma)
     # decisões de estilo de vida (ver life_rules.LEVELS)
     gender: Mapped[str] = mapped_column(String(1), default="N")                 # M | F | N (prefiro não dizer)

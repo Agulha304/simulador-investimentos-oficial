@@ -108,7 +108,7 @@ def free_hours(p: LifeProfile) -> int:
 def raw_free_hours(p: LifeProfile) -> int:
     """Horas livres do mês SEM cortar em zero: negativo = você assumiu mais compromissos do que o seu tempo permite."""
     studying = int(round(career_rules.FIELDS[p.degree_field]["hours"] * uni_rules.get(p.degree_uni or uni_rules.OPEN_KEY).load)) if p.degree_field else 0
-    return R.FREE_HOURS[p.work_level] - R.FAMILY_TIME_HOURS[p.family_time] - studying - p.hours_committed - (p.career_hours or 0)
+    return R.FREE_HOURS[p.work_level] - R.FAMILY_TIME_HOURS[p.family_time] - studying - p.hours_committed - (p.career_hours or 0) - (p.company_hours or 0)
 
 
 def set_choices(db: Session, user_id: int, month: SimMonth, **choices: str) -> LifeProfile:
@@ -849,7 +849,9 @@ def calendar(db: Session, user_id: int, month: SimMonth) -> dict:
         if j.end_month is None and j.hours:
             rows.append((f"job{j.id}", f"🧾 Trabalho PJ extra: {j.title}", j.hours))
     if p.hours_committed:
-        rows.append(("assets", "🏢 Gestão de empresas e bens", p.hours_committed))
+        rows.append(("assets", "🏢 Gestão de bens (imóveis de temporada)", p.hours_committed))
+    if p.company_hours:
+        rows.append(("companies", "🏪 Administração das suas empresas (sem CEO)", p.company_hours))
     for i, (label, h) in enumerate((p.hours_log or {}).items()):
         rows.append((f"log{i}", f"🎯 {label}", h))
     used = sum(h for _, _, h in rows)

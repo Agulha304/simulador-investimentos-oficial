@@ -48,6 +48,8 @@ def hire_recruiter(db: Session, user_id: int, month: SimMonth, company_id: int, 
     require_open(month)
     c = cs.get_company(db, user_id, company_id, lock=True)
     cs._active(c)
+    from backend.services import company_time
+    company_time.spend(db, user_id, c, "recruiter", "Empresa: contratar o contratador")
     try:
         t = rec.tier_of(tier)
     except ValueError as e:

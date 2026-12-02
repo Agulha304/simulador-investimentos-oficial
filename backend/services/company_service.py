@@ -21,9 +21,10 @@ from backend.models import (
     AccountKind, AmortizationSystem, Company, CompanyChannel, SiteMode, CompanyCost, CompanyEvent, CompanyEventType, CompanyLease, CompanyLoan,
     CandidateBlock, CompanyLoanInstallment, CompanyMonth, CompanyPartner, CompanySegment, CompanySize, CompanyStatus, Employee, EmployeeLevel, EmployeeStatus,
     EmployeeRegime, EntryOrigin, FinanceAccount, FlowKind, Frequency, Good, GoodCategory, GoodCost, GoodEvent, GoodEventType, GoodStatus,
-    InstallmentStatus, InventoryItem, CompanyAide, CompanyRecruiter, CompanySupplier, CompanyUnit, LeaseKind, LedgerEntry, LoanStatus, Occupancy, Person, RealEstateDetails, SimMonth, WorkSchedule,
+    InstallmentStatus, InventoryItem, CompanyAide, CompanyRecruiter, CompanySupplier, CompanyUnit, LeaseKind, LedgerEntry, LoanStatus, Occupancy, Person, RealEstateDetails, SimMonth, WorkSchedule, WorldEvent,
 )
 from backend.services import company_aides as aides
+from backend.services import company_time
 from backend.services import country_rules as cr
 from backend.services import world_service as ws
 from backend.services import company_world as cw
@@ -163,6 +164,7 @@ def _run_ceo(db: Session, c: Company, seg: rules.Segment, ref: date, k: str) -> 
     a = active_aide(db, c, "CEO")
     if a is None:
         return
+    _ceo_decide(db, c, a, ref)
     budget = D(str(a.settings.get("monthly_budget", "0")))
     spend = budget if budget > 0 and cash(db, c) >= budget else ZERO
     if spend > 0:
@@ -197,34 +199,66 @@ def _run_ceo(db: Session, c: Company, seg: rules.Segment, ref: date, k: str) -> 
         text = f"Otimizou processos e rotinas: capacidade de atendimento +{gain * 25:.1f}%."
     reports = list(a.settings.get("reports", []))[-23:] + [{"month": ref.isoformat(), "text": text, "spent": str(spend), "ok": res["ok"]}]
     a.settings = {**a.settings, "reports": reports}
-    _event(db, c, ref, CompanyEventType.SETTINGS, f"Relatório do CEO ({aides.LEVEL_LABEL[a.level]}): {text}")
+    _event(db, c, ref, CompanyEventType.CEO, f"Relatório do CEO ({aides.LEVEL_LABEL[a.level]}): {text}")
 
 
 def _run_marketing(db: Session, c: Company, seg: rules.Segment, ref: date, k: str) -> bool:
-    """Campanha do marketeiro no mês: gasta o orçamento do briefing (se houver caixa) e sorteia o resultado pelo nível. Devolve True se
-    a campanha deu efeito (vale como campanha ativa no mês)."""
+    """Marketeiro: quando não há campanha em andamento ele lança uma, igual à do dono (mesma mecânica, ver `company_expansion.run_marketer_campaign`),
+    no maior nível que cabe no orçamento do briefing. Tudo vai para a linha do tempo da empresa. Devolve True se há campanha valendo no mês."""
     a = active_aide(db, c, "MARKETER")
+    if a is None:
+        return False
+    if c.marketing_until is not None and c.marketing_until >= ref:
+        return True                                           # campanha anterior ainda vale (2 a 4 meses): ele só lança outra quando acabar
     budget = marketing_budget(db, c)
-    if a is None or budget <= 0:
+    if budget <= 0:
+        _event(db, c, ref, CompanyEventType.MARKETING, "Marketeiro parado: o orçamento de campanhas dele está em R$ 0. Defina o orçamento no briefing do marketeiro.")
         return False
-    if cash(db, c) < budget:
-        _event(db, c, ref, CompanyEventType.SETTINGS, f"Marketeiro sem verba: caixa abaixo do orçamento mensal de {budget}; campanha não rodou")
+    if _opening(c, ref) or (c.suspended_until is not None and ref <= c.suspended_until):
+        _event(db, c, ref, CompanyEventType.MARKETING, "Marketeiro aguardando: a empresa está em obra/instalação ou suspensa, sem vender; ele não gasta verba agora.")
         return False
-    _post(db, c, ref, kind=FlowKind.EXPENSE, amount=budget, desc="Campanhas do marketeiro (orçamento mensal)", line="MARKETING", key=f"{k}:mkt-budget", overdraft=True)
-    reference = rules.expansion_cost(seg, "MARKETING", c.size, c.units, "MEDIO")
-    res = aides.campaign(a.level, budget=budget, reference=reference, seed=_seed(db, c.user_id), company_id=c.id, ref=ref)
-    if res.outcome == "NONE":
-        _event(db, c, ref, CompanyEventType.SETTINGS, f"Campanha do marketeiro ({aides.LEVEL_LABEL[a.level]}) não deu resultado neste mês "
-               f"(chance era {round(res.chance * 100)}%)")
-        return False
-    if c.marketing_until is None or c.marketing_until <= ref:       # campanha manual mais longa em curso: mantém a dela
-        from backend.services import social_service
-        c.marketing_boost = D(str(round(res.boost * social_service.factor_of(db, c.user_id), 4)))      # a sua imagem na campanha: carisma rende mais
-        c.marketing_until = ref
-    c.relevance = D(str(round(min(100.0, float(c.relevance) + res.relevance * (1 - float(c.relevance) / 100)), 2)))
-    _event(db, c, ref, CompanyEventType.SETTINGS, f"Campanha do marketeiro {'VIRAL' if res.outcome == 'VIRAL' else 'deu certo'}: "
-           f"demanda +{round(res.boost * 100)}% no mês e +{res.relevance:.1f} de relevância")
-    return True
+    from backend.services import company_expansion as xp
+    return xp.run_marketer_campaign(db, c, seg, ref, a, budget)
+
+
+def _expected_option_cost(opt) -> float:
+    """Custo esperado (em R$, aproximado) de uma opção de decisão da empresa: serve ao CEO para escolher a opção mais barata/segura."""
+    tot = float(opt.cost)
+    for oc in opt.outcomes:
+        fx = oc.effects or {}
+        co = fx.get("company_oneoff") or {}
+        cost = float(co.get("amount", 0)) + float(co.get("payroll_mult", 0)) * 6000.0
+        gain = float((fx.get("company_income") or {}).get("loss_mult", 0)) * 6000.0
+        tot += oc.prob * (cost - gain)
+    return tot
+
+
+def _ceo_decide(db: Session, c: Company, a: CompanyAide, ref: date) -> int:
+    """O CEO resolve SOZINHO as decisões pendentes da empresa (o dono não precisa fazer nada). Com chance igual ao sucesso do nível dele ele escolhe a
+    opção de menor custo esperado; senão escolhe a opção padrão. Cada decisão fica na linha do tempo da empresa. Devolve quantas resolveu."""
+    from backend.services import economy_events as E
+    from backend.services import economy_service as es
+    n = 0
+    seed = _seed(db, c.user_id)
+    pending = list(db.scalars(select(WorldEvent).where(WorldEvent.company_id == c.id, WorldEvent.status == "PENDING",
+                                                       WorldEvent.start_month <= ref).order_by(WorldEvent.id)))
+    for ev in pending:
+        d = E.CATALOG_BY_KEY.get(ev.key)
+        if d is None or not d.options:
+            continue
+        smart = hash01("ceo-decide", seed, c.id, ev.id, ref.isoformat()) < aides.CEOS[a.level].success
+        default = next((o for o in d.options if o.default), d.options[-1])
+        order = sorted(d.options, key=_expected_option_cost) if smart else [default]
+        for opt in order:
+            try:
+                es._guard_option(db, ev, opt.key)
+            except FinanceError:
+                continue
+            es._resolve(db, ev, opt.key, ref, seed)
+            _event(db, c, ref, CompanyEventType.CEO, f"CEO ({aides.LEVEL_LABEL[a.level]}) decidiu «{ev.name}»: {opt.label}. Resultado: {ev.outcome}"[:240])
+            n += 1
+            break
+    return n
 
 
 def employee_cost(e: Employee) -> Decimal:
@@ -341,6 +375,7 @@ def create_company(db: Session, user_id: int, month: SimMonth, *, name: str, seg
                              waste_pct=stock.waste_pct, category=stock.category))
     db.flush()
     log.info("empresa criada id=%s user=%s segmento=%s canal=%s", c.id, user_id, segment, channel)
+    company_time.recalc(db, user_id)
     return c
 
 
@@ -358,6 +393,7 @@ def contribute(db: Session, user_id: int, month: SimMonth, company_id: int, amou
     require_open(month)
     c = get_company(db, user_id, company_id, lock=True)
     _active(c)
+    company_time.spend(db, user_id, c, "capital", "Empresa: aporte de capital")
     if _replayed(db, f"company:{c.id}:capital:{key}:personal"):
         return c
     transfer_in(db, c, month.ref_month, amount, key=f"company:{c.id}:capital:{key}")
@@ -380,6 +416,7 @@ def distribute(db: Session, user_id: int, month: SimMonth, company_id: int, amou
     require_open(month)
     c = get_company(db, user_id, company_id, lock=True)
     _active(c)
+    company_time.spend(db, user_id, c, "capital", "Empresa: distribuir lucros")
     amount = quantize_money(amount)
     if amount <= 0:
         raise FinanceError("o valor da distribuição deve ser positivo")
@@ -508,6 +545,7 @@ def hire(db: Session, user_id: int, month: SimMonth, company_id: int, *, candida
     if cand.id in _blocked(db, c):
         return HireResult("REFUSED", f"{cand.name} não está mais disponível neste mês.")
     _check_staff_cap(db, c)
+    company_time.spend(db, user_id, c, "hire", f"Empresa: entrevistar {cand.name}")           # cada proposta toma tempo (o contratador não)
     offer = team.evaluate_offer(cand, salary, hours_week, schedule)
     if offer.status == "REFUSED":
         _block(db, c, cand, ref, "REFUSED")
@@ -561,6 +599,7 @@ def hire_friend(db: Session, user_id: int, month: SimMonth, company_id: int, *, 
     if _replayed(db, hire_key):
         return HireResult("ACCEPTED", f"{per.name}: contratação já registrada.")
     _check_staff_cap(db, c)
+    company_time.spend(db, user_id, c, "hire_friend", f"Empresa: conversar com {per.name}")
     if rel.affinity < FRIEND_MIN_AFFINITY:
         return HireResult("REFUSED", f"{per.name} agradeceu, mas prefere não misturar amizade e trabalho.")
     cost = quantize_money(salary * rules.HIRING_COST_MONTHS * FRIEND_HIRE_DISCOUNT)
@@ -605,6 +644,7 @@ def fire(db: Session, user_id: int, month: SimMonth, company_id: int, employee_i
     require_open(month)
     c = get_company(db, user_id, company_id, lock=True)
     _active(c)
+    company_time.spend(db, user_id, c, "fire", "Empresa: desligar funcionário")
     e = db.get(Employee, employee_id)
     if e is None or e.company_id != c.id:
         raise NotFoundError("funcionário não encontrado")
@@ -742,6 +782,7 @@ def negotiate_supplier(db: Session, user_id: int, month: SimMonth, company_id: i
     require_open(month)
     c = get_company(db, user_id, company_id, lock=True)
     _active(c)
+    company_time.spend(db, user_id, c, "negotiate_supplier", "Empresa: negociar com fornecedor")
     seg = rules.SEGMENTS[c.segment]
     ref = month.ref_month
     try:
@@ -801,6 +842,7 @@ def set_supplier_limits(db: Session, user_id: int, month: SimMonth, company_id: 
     require_open(month)
     c = get_company(db, user_id, company_id, lock=True)
     _active(c)
+    company_time.spend(db, user_id, c, "supplier_limits", "Empresa: limites do fornecedor")
     sup = db.get(CompanySupplier, supplier_id)
     if sup is None or sup.company_id != c.id:
         raise NotFoundError("contrato de fornecedor não encontrado")
@@ -839,6 +881,7 @@ def end_supplier(db: Session, user_id: int, month: SimMonth, company_id: int, su
     require_open(month)
     c = get_company(db, user_id, company_id, lock=True)
     _active(c)
+    company_time.spend(db, user_id, c, "end_supplier", "Empresa: encerrar contrato de fornecedor")
     sup = db.get(CompanySupplier, supplier_id)
     if sup is None or sup.company_id != c.id:
         raise NotFoundError("contrato de fornecedor não encontrado")
@@ -890,6 +933,7 @@ def buy_stock(db: Session, user_id: int, month: SimMonth, company_id: int, item_
     require_open(month)
     c = get_company(db, user_id, company_id, lock=True)
     _active(c)
+    company_time.spend(db, user_id, c, "stock", "Empresa: comprar estoque")
     item = db.get(InventoryItem, item_id)
     if item is None or item.company_id != c.id:
         raise NotFoundError("item de estoque não encontrado")
@@ -1065,6 +1109,7 @@ def update_settings(db: Session, user_id: int, month: SimMonth, company_id: int,
                     owner_salary: Decimal | None = None, auto_restock: bool | None = None) -> Company:
     c = get_company(db, user_id, company_id, lock=True)
     _active(c)
+    company_time.spend(db, user_id, c, "settings", "Empresa: ajustes (preço, retirada)")
     if price is not None:
         if price <= 0:
             raise FinanceError("o preço deve ser positivo")
@@ -1084,6 +1129,7 @@ def set_lease(db: Session, user_id: int, month: SimMonth, company_id: int, kind:
     require_open(month)
     c = get_company(db, user_id, company_id, lock=True)
     _active(c)
+    company_time.spend(db, user_id, c, "lease", "Empresa: instalações e aluguel")
     seg = rules.SEGMENTS[c.segment]
     ref = month.ref_month
     if c.channel == CompanyChannel.ONLINE:
@@ -1177,6 +1223,7 @@ def relocate(db: Session, user_id: int, month: SimMonth, company_id: int, *, loc
     require_open(month)
     c = get_company(db, user_id, company_id, lock=True)
     _active(c)
+    company_time.spend(db, user_id, c, "relocate", "Empresa: mudança de endereço")
     seg = rules.SEGMENTS[c.segment]
     ref = month.ref_month
     key = f"co:{c.id}:reloc:{idempotency_key}"
@@ -1292,6 +1339,7 @@ def take_loan(db: Session, user_id: int, month: SimMonth, company_id: int, amoun
     require_open(month)
     c = get_company(db, user_id, company_id, lock=True)
     _active(c)
+    company_time.spend(db, user_id, c, "loan", "Empresa: empréstimo")
     amount = quantize_money(amount)
     if amount <= 0 or not 1 <= term_months <= rules.LOAN_MAX_TERM:
         raise FinanceError(f"informe valor positivo e prazo entre 1 e {rules.LOAN_MAX_TERM} meses")
@@ -1332,6 +1380,7 @@ def process_month(db: Session, user_id: int, month: SimMonth) -> list[CompanyMon
         if db.scalar(select(CompanyMonth.id).where(CompanyMonth.company_id == c.id, CompanyMonth.ref_month == month.ref_month)):
             continue
         out.append(_process_company(db, c, month))
+    company_time.recalc(db, user_id)                          # horas de administração do próximo mês (equipe e unidades mudam)
     return out
 
 

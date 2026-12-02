@@ -14,6 +14,7 @@ from backend.models import (
 from backend.routers.budget import _run
 from backend.schemas import companies as s
 from backend.services import budget_service as bs
+from backend.services import company_time
 from backend.services import partners
 from backend.services import company_expansion as xp
 from backend.services import company_acquisition as acq
@@ -194,6 +195,8 @@ def _detail(db: Session, c: Company) -> s.CompanyDetailOut:
         supply=_supply_out(db, c, seg, open_ref),
         recruiter=s.RecruiterOut(**rv) if (rv := recsvc.view(db, c)) else None, recruiter_tiers=recsvc.tier_options(c),
         aides=aidesvc.view(db, c), aide_options=aidesvc.options(c), opens_month=c.opens_month,
+        owner_time={"has_ceo": company_time.has_ceo(db, c), "admin_hours": 0 if company_time.has_ceo(db, c) else company_time.admin_hours(db, c),
+                    "action_hours": company_time.HOURS},
         franchise=franchise_svc.view(db, c, open_ref), ipo=ipo_svc.view(db, c, open_ref),
         employees=[_employee_out(e, role_labels, open_ref) for e in employees],
         inventory=[s.InventoryOut(id=i.id, name=i.name, unit=i.unit, quantity=i.quantity, unit_cost=i.unit_cost,

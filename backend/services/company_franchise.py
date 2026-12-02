@@ -71,6 +71,8 @@ def advertise(db: Session, user_id: int, month: SimMonth, company_id: int, tier:
     require_open(month)
     c = cs.get_company(db, user_id, company_id, lock=True)
     cs._active(c)
+    from backend.services import company_time
+    company_time.spend(db, user_id, c, "franchise", "Empresa: publicidade da franquia")
     if tier not in rules.TIERS:
         raise FinanceError("nível inexistente (BARATO, MEDIO ou CARO)")
     if cs._opening(c, month.ref_month):

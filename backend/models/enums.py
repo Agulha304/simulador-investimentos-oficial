@@ -368,3 +368,5 @@ class CompanyEventType(StrEnum):
     MONTH = "MONTH"
     CLOSED = "CLOSED"
     COMPLIANCE = "COMPLIANCE"
+    CEO = "CEO"
+    MARKETING = "MARKETING"

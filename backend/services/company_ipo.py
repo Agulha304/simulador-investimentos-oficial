@@ -93,6 +93,8 @@ def apply(db: Session, user_id: int, month: SimMonth, company_id: int, float_pct
     require_open(month)
     c = cs.get_company(db, user_id, company_id, lock=True)
     cs._active(c)
+    from backend.services import company_time
+    company_time.spend(db, user_id, c, "ipo", "Empresa: abertura de capital (IPO)")
     float_pct = D(str(float_pct))
     if not MIN_FLOAT <= float_pct <= MAX_FLOAT:
         raise FinanceError(f"o IPO deve oferecer entre {MIN_FLOAT}% e {MAX_FLOAT}% do capital")

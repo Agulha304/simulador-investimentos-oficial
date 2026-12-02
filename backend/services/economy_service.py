@@ -611,6 +611,9 @@ def decide(db: Session, user_id: int, month: SimMonth, event_id: int, option_key
     if ev.start_month > month.ref_month:
         raise ConflictError("este evento só acontece num mês futuro")
     _guard_option(db, ev, option_key)
+    if ev.company_id:                                          # decisão da empresa: toma tempo do dono (com CEO ele decide sozinho, no fechamento)
+        from backend.services import company_time
+        company_time.spend(db, user_id, db.get(Company, ev.company_id), "decision", f"Empresa: decidir «{ev.name}»")
     _resolve(db, ev, option_key, month.ref_month, get_game(db, user_id).seed)
     sync_month(db, user_id, month)
     return ev

@@ -21,6 +21,7 @@ from backend.models import (
 from backend.services import company_expansion_data as data
 from backend.services import company_rules as rules
 from backend.services import company_service as cs
+from backend.services import company_time
 from backend.services.budget_service import require_open, shift_month
 from backend.services.finance_ledger import ConflictError, FinanceError
 from backend.services.goods_rules import hash01
@@ -228,6 +229,7 @@ def find_site(db: Session, user_id: int, month: SimMonth, company_id: int, *, ch
     require_open(month)
     c = cs.get_company(db, user_id, company_id)
     cs._active(c)
+    company_time.spend(db, user_id, c, "find_site", "Empresa: procurar ponto/terreno")
     seg = rules.SEGMENTS[c.segment]
     ch = channel or c.channel
     try:
@@ -432,6 +434,53 @@ def _open_unit(db, c, seg, ref, tier, opt, kind_cost, channel, mode, loc, key, i
     return ("FULL" if viab >= 0.95 else "PARTIAL"), f"{unit.name} aberta! Agora a marca tem {c.units} unidade(s).", effects
 
 
+MARKETER_TIER_ORDER = ("CARO", "MEDIO", "BARATO")          # o marketeiro escolhe o MAIOR nível que cabe no orçamento
+
+
+def _marketer_pick(opts: list, level: str, seed: int, c: Company, ref: date):
+    """Escolha da opção entre as 3 sorteadas: nível baixo escolhe quase ao acaso; médio e alto escolhem a melhor relação poder/risco."""
+    scored = sorted(opts, key=lambda o: -(o.power - 1.5 * o.risk))
+    if level == "HIGH":
+        return scored[0]
+    if level == "MID":
+        return scored[0] if _roll("mkt-pick", seed, c.id, f"{ref:%Y-%m}") < 0.6 else scored[1]
+    return opts[int(_roll("mkt-pick", seed, c.id, f"{ref:%Y-%m}") * len(opts))]
+
+
+def run_marketer_campaign(db: Session, c: Company, seg, ref: date, aide, budget: Decimal) -> bool:
+    """Campanha feita pelo MARKETEIRO: exatamente a mesma mecânica da campanha do dono (opções sorteadas do mês, nível, custo, falha/viral,
+    reforço de demanda por 2 a 4 meses e relevância via `_apply_marketing`); só muda quem escolhe e que o dono não gasta tempo nem clica."""
+    seed = cs._seed(db, c.user_id)
+    picked = None
+    for tier in MARKETER_TIER_ORDER:
+        opt = _marketer_pick(draw_options(seed, c, ref, "MARKETING", tier), aide.level, seed, c, ref)
+        cost = option_cost(c, "MARKETING", tier, opt)
+        if cost <= budget:
+            picked = (tier, opt, cost)
+            break
+    if picked is None:
+        cheapest = option_cost(c, "MARKETING", "BARATO", _marketer_pick(draw_options(seed, c, ref, "MARKETING", "BARATO"), aide.level, seed, c, ref))
+        cs._event(db, c, ref, CompanyEventType.MARKETING, f"Marketeiro sem orçamento: a campanha mais barata deste mês custa {cheapest} e o orçamento dele é {budget}. "
+                  "Aumente o orçamento no briefing.")
+        return False
+    tier, opt, cost = picked
+    if cs.cash(db, c) < cost:
+        cs._event(db, c, ref, CompanyEventType.MARKETING, f"Marketeiro sem verba: a campanha «{opt.title}» custa {cost} e o caixa da empresa é menor. Campanha adiada.")
+        return False
+    n = db.scalar(select(func.count()).select_from(CompanyExpansion).where(CompanyExpansion.company_id == c.id, CompanyExpansion.kind == "MARKETING")) or 0
+    key = (seed, c.id, f"{ref:%Y-%m}", "MARKETING", tier, opt.key, n)
+    idem = f"auto-mkt-{ref:%Y-%m}"
+    cs._post(db, c, ref, kind=FlowKind.EXPENSE, amount=cost, desc=f"Campanha do marketeiro: {opt.title} (nível {rules.TIER_LABEL[tier].lower()})",
+             line="MARKETING", key=f"co:{c.id}:xp:{idem}:cost")
+    effects: list[str] = []
+    outcome, msg = _apply_marketing(db, c, ref, tier, opt, key, effects)
+    db.flush()
+    cs._event(db, c, ref, CompanyEventType.MARKETING,
+              f"Marketeiro lançou a campanha «{opt.title}» (nível {rules.TIER_LABEL[tier].lower()}, {outcome}): {msg}", cost)
+    _row(db, c, ref, "MARKETING", tier, opt.key, idem, outcome, cost, msg, effects)
+    return outcome != "FAIL"
+
+
 def execute(db: Session, user_id: int, month: SimMonth, company_id: int, *, kind: str, tier: str, option_key: str, idempotency_key: str,
             channel: CompanyChannel | None = None, site_mode: SiteMode | None = None, location: str | None = None) -> ExecResult:
     require_open(month)
@@ -450,6 +499,8 @@ def execute(db: Session, user_id: int, month: SimMonth, company_id: int, *, kind
     if opt is None:                                                   # nunca confiar no cliente: só as 3 opções sorteadas do mês
         raise FinanceError("opção inválida: ela não está entre as 3 opções deste mês para este nível")
     _validate_limits(db, c, kind, ref)
+    if not (kind == "MARKETING" and cs.active_aide(db, c, "MARKETER") is not None):          # com marketeiro ativo, ele cuida das campanhas
+        company_time.spend(db, user_id, c, "campaign" if kind == "MARKETING" else "expansion", f"Empresa: {opt.title}")
     cost = option_cost(c, kind, tier, opt)
     land = ZERO
     loc = mode = None
@@ -510,6 +561,8 @@ def execute(db: Session, user_id: int, month: SimMonth, company_id: int, *, kind
                 effects.append(warn)
             effects.append("Produzir mais não significa vender mais: a demanda e a relevância continuam limitando as vendas")
     db.flush()
+    if kind == "NEW_UNIT":
+        company_time.recalc(db, user_id)
     cs._event(db, c, ref, CompanyEventType.EXPANSION, f"{opt.title} ({kind}, nível {rules.TIER_LABEL[tier].lower()}): {msg}", cost)
     _row(db, c, ref, kind, tier, option_key, idempotency_key, outcome, cost, msg, effects)
     return ExecResult(outcome != "FAIL", outcome, msg, effects, cost)

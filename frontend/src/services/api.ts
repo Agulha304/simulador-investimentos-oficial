@@ -399,6 +399,7 @@ export interface BuildCatalog { cities: { key: string; name: string }[]; closing
   plans: { key: string; name: string; category: string; area_m2: string; months: number; quotes: Record<string, { total: Decimal; land: Decimal; construction: Decimal }> }[] }
 export interface CompanyDetail {
   aides?: { marketer: CoAide | null; manager: CoAide | null; ceo: CoAide | null }; aide_options?: { marketer: CoAideOption[]; manager: CoAideOption[]; ceo: CoAideOption[] };
+  owner_time?: { has_ceo: boolean; admin_hours: number; action_hours: Record<string, number> };
   opens_month?: string | null; franchise?: CoFranchise; ipo?: CoIpo;
   partners?: { person_id: number; name: string; share_pct: string; contribution: string; status: string; joined_month: string; finance: string }[];
   company: Company; distributable_profit: Decimal; runway_months: Decimal | null; monthly_obligations: Decimal; loan_limit: Decimal;

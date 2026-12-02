@@ -73,6 +73,12 @@ export function CompanyPage() {
       </header>
       {error && <div className="alert">{error}</div>}
       {notice && <div className="ok">{notice}</div>}
+      {d.owner_time && (
+        <div className="notice" data-tour="owner-time">
+          {d.owner_time.has_ceo
+            ? <>🧑‍💼 <b>CEO ativo:</b> ele decide sozinho as decisões da empresa e cuida de tudo; você não gasta tempo com ela. O que ele decide aparece na linha do tempo.</>
+            : <>⏱ <b>Tempo do dono:</b> administrar esta empresa toma <b>{d.owner_time.admin_hours}h por mês</b> do seu tempo livre, e cada ação feita por você também gasta horas (contratar {d.owner_time.action_hours.hire}h, demitir {d.owner_time.action_hours.fire}h, expandir {d.owner_time.action_hours.expansion}h, decidir {d.owner_time.action_hours.decision}h…). Contratar um <b>CEO</b> elimina esse tempo; o <b>contratador</b> e o <b>marketeiro</b> fazem contratações e campanhas sem gastar o seu.</>}
+        </div>)}
       {d.compliance && !d.compliance.regular && !(d.compliance.grace_months ?? 0) && (
         <div className="alert" role="alert">
           <b>Empresa irregular.</b> Faltam: {d.compliance.missing_labels.join(", ")}. Sem isso a empresa não vende e paga multa (estimada em {fmtBRL(d.compliance.estimated_fine)}) no fechamento do mês. Contrate antes de fechar o mês.

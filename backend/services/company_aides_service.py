@@ -1,10 +1,15 @@
 """Marketeiro e gerente opcionais: contratar/trocar de nível, dispensar e briefing. Regras em `company_aides`; efeitos mensais em
 `company_service` (fechamento). Nenhuma função aqui faz commit."""
+from decimal import Decimal
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.core.money import quantize_money
 from backend.models import Company, CompanyAide, CompanyEventType, SimMonth
 from backend.services import company_aides as aides
+from backend.services import company_rules as rules
+from backend.services import company_time
 from backend.services import company_service as cs
 from backend.services.budget_service import require_open
 from backend.services.finance_ledger import ConflictError, FinanceError
@@ -27,6 +32,10 @@ def hire(db: Session, user_id: int, month: SimMonth, company_id: int, kind: str,
     kind = _kind(kind)
     c = cs.get_company(db, user_id, company_id, lock=True)
     cs._active(c)
+    if kind != "CEO":                                      # contratar o CEO é a única forma de se livrar do tempo da empresa: ele tem entrevista, mas o dono não "gasta" com a empresa depois
+        company_time.spend(db, user_id, c, "aide", f"Empresa: contratar {aides.KIND_LABEL[kind].lower()}")
+    else:
+        company_time.spend(db, user_id, None, "aide", "Empresa: contratar o CEO")
     try:
         aides.check_level(level)
     except ValueError as e:
@@ -46,8 +55,13 @@ def hire(db: Session, user_id: int, month: SimMonth, company_id: int, kind: str,
         row.status, row.level, row.hired_month, row.ended_month = "ACTIVE", level, ref, None
         row.settings = dict(aides.BRIEFING_DEFAULT[kind])
         text = f"{label} contratado novamente ({aides.LEVEL_LABEL[level]}): taxa mensal de {fee}"
+    if kind == "MARKETER" and Decimal(str(row.settings.get("monthly_budget", "0"))) <= 0:      # nasce com orçamento: antes ficava em R$ 0 e ele nunca rodava campanha
+        ref_cost = rules.expansion_cost(rules.SEGMENTS[c.segment], "MARKETING", c.size, c.units, "MEDIO")
+        row.settings = {**row.settings, "monthly_budget": str(quantize_money(ref_cost))}
+        text += f"; orçamento de campanhas inicial {quantize_money(ref_cost)} (ajuste no briefing)"
     db.flush()
     cs._event(db, c, ref, CompanyEventType.HIRE, text, fee)
+    company_time.recalc(db, user_id)                        # CEO ativo: some a administração mensal da empresa
     return row
 
 
@@ -62,6 +76,7 @@ def dismiss(db: Session, user_id: int, month: SimMonth, company_id: int, kind: s
     row.status, row.ended_month = "ENDED", month.ref_month
     db.flush()
     cs._event(db, c, month.ref_month, CompanyEventType.HIRE, f"{aides.KIND_LABEL[kind]} dispensado (sem multa)")
+    company_time.recalc(db, user_id)
     return row
 
 

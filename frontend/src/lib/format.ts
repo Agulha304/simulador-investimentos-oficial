@@ -107,7 +107,7 @@ export const CO_COST_LABEL: Record<string, string> = {
 };
 export const CO_EVENT_LABEL: Record<string, string> = {
   CREATED: "Criação", CAPITAL: "Capital", HIRE: "Contratação", FIRE: "Desligamento", STOCK: "Estoque", EXPANSION: "Expansão",
-  LEASE: "Instalações", LOAN: "Empréstimo", DISTRIBUTION: "Lucros", EQUIPMENT: "Equipamento", SETTINGS: "Ajustes", MONTH: "Fechamento", CLOSED: "Encerramento", COMPLIANCE: "Regularidade",
+  LEASE: "Instalações", LOAN: "Empréstimo", DISTRIBUTION: "Lucros", EQUIPMENT: "Equipamento", SETTINGS: "Ajustes", MONTH: "Fechamento", CLOSED: "Encerramento", COMPLIANCE: "Regularidade", CEO: "CEO", MARKETING: "Marketeiro",
 };
 export const LEDGER_LINE_LABEL: Record<string, string> = {
   CAPITAL_IN: "Aporte de capital", REVENUE: "Receitas", VARIABLE: "Custos variáveis", PAYROLL: "Folha", PRO_LABORE: "Pró-labore",

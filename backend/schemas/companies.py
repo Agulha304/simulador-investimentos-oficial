@@ -779,6 +779,7 @@ class CompanyDetailOut(BaseModel):
     recruiter_tiers: list["RecruiterTierOut"] = []     # níveis e custos para o porte da empresa
     aides: dict = {}                                   # marketeiro e gerente ativos (ou None)
     aide_options: dict = {}                            # níveis e taxas por tipo para o porte da empresa
+    owner_time: dict = {}                              # tempo do dono: administração mensal (0 com CEO) e se há CEO
     opens_month: date | None = None                    # empresa em abertura/obra até este mês
     franchise: dict = {}                               # franquias: atratividade, royalties, lista
     ipo: dict = {}                                     # abertura de capital: elegibilidade e ação negociada
