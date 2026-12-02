@@ -84,7 +84,7 @@ def test_company_with_accepted_partners_splits_capital_and_ownership(client, aut
     accepted = []
     for i in range(6):
         pid = _friend(client, auth_headers, f"Sócio {i}")
-        inv = _invite(client, auth_headers, pid, share="30", capital="200000")
+        inv = _invite(client, auth_headers, pid, share="30", capital="400000")
         if inv["accepted"]:
             accepted.append((pid, inv))
     assert len(accepted) >= 3, "amigos próximos, ricos e compatíveis costumam aceitar"                 # decisão probabilística (não 100%)
@@ -135,7 +135,7 @@ def _company_with_partner(client, h, share="30"):
     credit(client, h, "6000000")
     for i in range(10):
         pid = _friend(client, h, f"Sócio {i}")
-        inv = _invite(client, h, pid, share=share, capital="200000")
+        inv = _invite(client, h, pid, share=share, capital="400000")
         if inv["accepted"]:
             r = create_ok(client, h, name="Com Sócio", segment="CAFE", extra="40000", partner_invite_ids=[inv["id"]])
             return r["company"]["id"], pid

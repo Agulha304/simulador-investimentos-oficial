@@ -51,6 +51,7 @@ MEI_DAS = {
 MEI_ATIVIDADE = {                              # segmento -> tipo de DAS-MEI; ausente = o MEI NÃO pode ter o segmento
     "RESTAURANT": "COMERCIO", "CAFE": "COMERCIO", "CLOTHING": "COMERCIO", "ECOMMERCE": "COMERCIO",
     "WORKSHOP": "SERVICOS", "TECH": "SERVICOS", "AGENCY": "SERVICOS", "TRANSPORT": "CAMINHONEIRO",
+    "BAKERY": "COMERCIO", "PETSHOP": "COMERCIO", "BEAUTY_SALON": "SERVICOS",
 }                                              # fora: SUPERMARKET, INDUSTRY, CONSTRUCTION, REAL_ESTATE_AGENCY (doc: inviáveis/vedados)
 MEI_LABEL = {"COMERCIO": "comércio", "SERVICOS": "serviços", "CAMINHONEIRO": "MEI Caminhoneiro"}
 
@@ -74,7 +75,9 @@ ANEXO_LABEL = {"I": "Comércio", "II": "Indústria", "III": "Serviços", "IV": "
 ANEXO_SEGMENTO: dict[str, str | None] = {
     "RESTAURANT": "I", "CAFE": "I", "CLOTHING": "I", "SUPERMARKET": "I", "ECOMMERCE": "I",
     "WORKSHOP": "III", "TECH": None, "AGENCY": None, "INDUSTRY": "II", "CONSTRUCTION": "IV",
-    "TRANSPORT": "III", "REAL_ESTATE_AGENCY": "III", "AGRIBUSINESS": "I",       # agro: comercialização da produção (Anexo I; SIMPLIFICAÇÃO, ver lista)
+    "TRANSPORT": "III", "REAL_ESTATE_AGENCY": "III", "AGRIBUSINESS": "I",
+    "BAKERY": "I", "PHARMACY": "I", "PETSHOP": "I", "BEAUTY_SALON": "III", "GYM": "III", "CLINIC": None, "HOTEL": "III", "SCHOOL": "III",
+          # agro: comercialização da produção (Anexo I; SIMPLIFICAÇÃO, ver lista)
 }
 
 # ---------------------------------------------------------------- Lucro Presumido
@@ -94,17 +97,19 @@ PRESUNCAO_SEGMENTO = {
     "RESTAURANT": "comercio", "CAFE": "comercio", "CLOTHING": "comercio", "SUPERMARKET": "comercio", "ECOMMERCE": "comercio",
     "WORKSHOP": "servicos", "TECH": "servicos", "AGENCY": "servicos", "INDUSTRY": "industria",
     "CONSTRUCTION": "construcao_com_material", "TRANSPORT": "transporte_carga", "REAL_ESTATE_AGENCY": "intermediacao",
-    "AGRIBUSINESS": "comercio",
+    "AGRIBUSINESS": "comercio", "BAKERY": "comercio", "PHARMACY": "comercio", "PETSHOP": "comercio",
+    "BEAUTY_SALON": "servicos", "GYM": "servicos", "CLINIC": "servicos", "HOTEL": "servicos", "SCHOOL": "servicos",
 }
 ISS_MIN, ISS_MAX = D("0.02"), D("0.05")       # [OFICIAL] LC 116 art. 8º e 8º-A
 ISS_TIPICO = {                                # sugestão para o jogo (doc, incerteza 5: NÃO CONFIRMADO por cidade)
     "WORKSHOP": D("0.03"), "TECH": D("0.03"), "AGENCY": D("0.03"), "CONSTRUCTION": D("0.03"),
-    "REAL_ESTATE_AGENCY": D("0.04"), "TRANSPORT": D("0.03"),
+    "REAL_ESTATE_AGENCY": D("0.04"), "TRANSPORT": D("0.03"), "BEAUTY_SALON": D("0.03"), "GYM": D("0.03"),
+    "CLINIC": D("0.03"), "HOTEL": D("0.03"), "SCHOOL": D("0.02"),
 }
 ICMS_TIPICO = D("0.18")                       # SP 18% [SECUNDÁRIA]; varia por estado (17%-23%): SIMPLIFICAÇÃO
 IPI_TIPICO = D("0.10")                        # depende da TIPI: valor lúdico, SIMPLIFICAÇÃO
 ICMS_SEGMENTOS = {"RESTAURANT", "CAFE", "CLOTHING", "SUPERMARKET", "ECOMMERCE", "INDUSTRY", "TRANSPORT",
-                 "AGRIBUSINESS"}   # vendem mercadoria/transportam
+                 "AGRIBUSINESS", "BAKERY", "PHARMACY", "PETSHOP"}   # vendem mercadoria/transportam
 IPI_SEGMENTOS = {"INDUSTRY"}
 TRANSPORT_ICMS_SHARE = D("0.5")               # fatia da receita do transporte que é intermunicipal (ICMS); o resto paga ISS: SIMPLIFICAÇÃO
 

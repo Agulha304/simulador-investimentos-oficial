@@ -20,7 +20,7 @@ TYPES = {
                 {"FII": -2.0, "CRYPTO": -4.0, "STOCK": -2.8, "ETF": -2.5, "BDR": -2.0}),
     "INFLATION": ("Crise inflacionária", 0.0018, {"inflation": 1.6, "fx": 0.4},
                   {"supply": 0.7, "policy": 0.8, "conf": -2.0, "demand": -0.15, "equity": -1.0, "risk": -2},
-                  {"RESTAURANT": -8, "CLOTHING": -8, "ECOMMERCE": -5, "AGRIBUSINESS": -7},
+                  {"RESTAURANT": -8, "CLOTHING": -8, "ECOMMERCE": -5, "AGRIBUSINESS": -7, "BAKERY": -6, "PHARMACY": -2},
                   {"FII": -1.5, "STOCK": -1.0, "CRYPTO": -2.0}),
     "DEBT": ("Crise de dívida", 0.0020, {"debt": 1.6, "recession": 0.5},
              {"default": 1.0, "credit": -5, "demand": -0.30, "conf": -3, "liq": -4, "equity": -1.8, "risk": -4},
@@ -37,11 +37,12 @@ TYPES = {
     "RECESSION": ("Recessão econômica", 0.0024, {"recession": 1.4, "debt": 0.5, "policy": 0.8},
                   {"demand": -0.60, "unemp": 0.10, "conf": -4, "equity": -2.0, "credit": -2, "default": 0.3},
                   {"RESTAURANT": -14, "CLOTHING": -14, "CAFE": -12, "TECH": -10, "AGENCY": -12, "CONSTRUCTION": -14, "WORKSHOP": -8,
-                   "INDUSTRY": -12, "TRANSPORT": -10, "ECOMMERCE": -8, "SUPERMARKET": -4, "REAL_ESTATE_AGENCY": -14, "AGRIBUSINESS": -7},
+                   "INDUSTRY": -12, "TRANSPORT": -10, "ECOMMERCE": -8, "SUPERMARKET": -4, "REAL_ESTATE_AGENCY": -14, "AGRIBUSINESS": -7,
+                   "HOTEL": -14, "GYM": -8, "BEAUTY_SALON": -6, "SCHOOL": -4},
                   {"STOCK": -2.2, "FII": -1.5, "CRYPTO": -3.0}),
     "GLOBAL": ("Crise global", 0.0010, {},
                {"demand": -0.50, "liq": -7, "risk": -10, "comm": -5, "fx": 3, "equity": -4.5, "conf": -4, "credit": -3},
-               {"TECH": -8, "AGENCY": -8, "TRANSPORT": -10, "INDUSTRY": -10, "RESTAURANT": -10, "CLOTHING": -10, "AGRIBUSINESS": -8},
+               {"TECH": -8, "AGENCY": -8, "TRANSPORT": -10, "INDUSTRY": -10, "RESTAURANT": -10, "CLOTHING": -10, "AGRIBUSINESS": -8, "HOTEL": -12},
                {"STOCK": -4.0, "CRYPTO": -8.0, "FII": -3.0, "ETF": -4.0, "BDR": -3.5, "REIT": -3.0}),
 }
 MAX_CONCURRENT = 2

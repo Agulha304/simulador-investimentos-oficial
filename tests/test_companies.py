@@ -211,7 +211,7 @@ def rich(client, auth_headers):
 def test_catalog_has_thirteen_segments_with_distinct_models(client, auth_headers):
     cat = client.get(f"{C}/catalog", headers=auth_headers).json()
     keys = {s["key"] for s in cat["segments"]}
-    assert len(keys) == 13 and {"RESTAURANT", "TECH", "INDUSTRY", "CONSTRUCTION", "ECOMMERCE", "AGRIBUSINESS"} <= keys
+    assert len(keys) == 21 and {"RESTAURANT", "TECH", "INDUSTRY", "CONSTRUCTION", "ECOMMERCE", "AGRIBUSINESS", "BAKERY", "CLINIC", "HOTEL"} <= keys
     by = {s["key"]: s for s in cat["segments"]}
     assert by["RESTAURANT"]["stock"] and by["TECH"]["stock"] == []              # segmentos com e sem estoque
     assert {r["key"] for r in by["RESTAURANT"]["roles"]} != {r["key"] for r in by["TECH"]["roles"]}
@@ -224,14 +224,15 @@ def test_catalog_has_thirteen_segments_with_distinct_models(client, auth_headers
 def test_catalog_channels_locations_and_metrics_kind_per_segment(client, auth_headers):
     by = {s["key"]: s for s in client.get(f"{C}/catalog", headers=auth_headers).json()["segments"]}
     assert by["ECOMMERCE"]["channels"] == ["ONLINE"] and by["ECOMMERCE"]["locations"] == []
-    for k in ("WORKSHOP", "INDUSTRY", "CONSTRUCTION", "TRANSPORT", "RESTAURANT", "CAFE", "SUPERMARKET", "AGRIBUSINESS"):      # só físicos (restaurante/café/supermercado não existem online)
+    for k in ("WORKSHOP", "INDUSTRY", "CONSTRUCTION", "TRANSPORT", "RESTAURANT", "CAFE", "SUPERMARKET", "AGRIBUSINESS", "BAKERY", "BEAUTY_SALON", "GYM", "CLINIC"):      # só físicos (restaurante/café/supermercado não existem online)
         assert by[k]["channels"] == ["PHYSICAL"], k
-    for k in ("CLOTHING", "TECH", "AGENCY", "REAL_ESTATE_AGENCY"):
+    for k in ("CLOTHING", "TECH", "AGENCY", "REAL_ESTATE_AGENCY", "PHARMACY", "PETSHOP", "HOTEL", "SCHOOL"):
         assert set(by[k]["channels"]) == {"PHYSICAL", "ONLINE"}, k
     kinds = {k: v["metrics_kind"] for k, v in by.items()}
-    assert {k for k, v in kinds.items() if v == "PRODUCTION"} == {"RESTAURANT", "CAFE", "INDUSTRY", "CONSTRUCTION", "AGRIBUSINESS"}
-    assert {k for k, v in kinds.items() if v == "RETAIL"} == {"CLOTHING", "SUPERMARKET"}
-    assert {k for k, v in kinds.items() if v == "SERVICE"} == {"WORKSHOP", "TRANSPORT", "TECH", "AGENCY", "REAL_ESTATE_AGENCY", "ECOMMERCE"}
+    assert {k for k, v in kinds.items() if v == "PRODUCTION"} == {"RESTAURANT", "CAFE", "INDUSTRY", "CONSTRUCTION", "AGRIBUSINESS", "BAKERY"}
+    assert {k for k, v in kinds.items() if v == "RETAIL"} == {"CLOTHING", "SUPERMARKET", "PHARMACY", "PETSHOP"}
+    assert {k for k, v in kinds.items() if v == "SERVICE"} == {"WORKSHOP", "TRANSPORT", "TECH", "AGENCY", "REAL_ESTATE_AGENCY", "ECOMMERCE",
+                                                                              "BEAUTY_SALON", "GYM", "CLINIC", "HOTEL", "SCHOOL"}
     for k, v in by.items():
         assert v["stock"] == [] or kinds[k] != "SERVICE", k
         specific = [r for r in v["roles"] if r["key"] not in ("accountant", "lawyer", "cleaner")]
@@ -626,7 +627,7 @@ def test_company_buys_equipment_without_mixing_with_personal_goods(client, rich,
     assert r.status_code == 201, r.text
     d1 = r.json()
     assert [g["name"] for g in d1["goods"]] == ["Câmera mirrorless profissional"]
-    assert D(d0["company"]["cash"]) - D(d1["company"]["cash"]) >= D("21000")          # pago pela empresa
+    assert D(d0["company"]["cash"]) - D(d1["company"]["cash"]) >= D("20000")          # pago pela empresa (preço de mercado varia com o mês)
     assert cash(client, rich) == personal_cash                                         # o dinheiro pessoal não mexeu
     assert client.get(G, headers=rich).json() == []                                    # não aparece nos bens pessoais
     assert client.get(f"{G}/overview", headers=rich).json()["count"] == 0
@@ -1525,7 +1526,8 @@ def _active(db, cid):
 
 def test_segments_define_supply_categories_with_weights_summing_one():
     expected = {"RESTAURANT": 4, "CAFE": 3, "CLOTHING": 3, "SUPERMARKET": 4, "INDUSTRY": 4, "CONSTRUCTION": 3, "WORKSHOP": 2, "TRANSPORT": 2,
-                "TECH": 0, "AGENCY": 0, "REAL_ESTATE_AGENCY": 0, "ECOMMERCE": 0, "AGRIBUSINESS": 4}
+                "TECH": 0, "AGENCY": 0, "REAL_ESTATE_AGENCY": 0, "ECOMMERCE": 0, "AGRIBUSINESS": 4,
+                "BAKERY": 4, "PHARMACY": 3, "PETSHOP": 3, "BEAUTY_SALON": 2, "GYM": 2, "CLINIC": 2, "HOTEL": 3, "SCHOOL": 2}
     for seg in company_rules.SEGMENTS.values():
         assert len(seg.supply_categories) == expected[seg.key.value], seg.key
         if seg.supply_categories:

@@ -285,7 +285,7 @@ CATEGORY_LABEL = {"alimentacao": "Alimentação", "moradia": "Moradia", "transpo
 BETA = {"alimentacao": (1.3, 1.2), "moradia": (0.9, 0.5), "transporte": (1.0, 0.8), "saude": (1.2, 0.5),
         "educacao": (0.9, 0.3), "energia": (1.1, 1.4), "insumos": (1.0, 1.0), "materiais_construcao": (1.1, 0.9),
         "lazer": (0.8, 0.6), "vestuario": (0.7, 0.6)}
-FOOD_SEGMENTS = ("RESTAURANT", "CAFE", "SUPERMARKET")
+FOOD_SEGMENTS = ("RESTAURANT", "CAFE", "SUPERMARKET", "BAKERY")
 INITIAL = {"inflation": 4.5, "interest": 10.5, "unemployment": 8.0, "growth": 2.0, "demand": 100.0, "confidence": 55.0}
 
 

@@ -284,6 +284,14 @@ class CompanySegment(StrEnum):
     REAL_ESTATE_AGENCY = "REAL_ESTATE_AGENCY"
     ECOMMERCE = "ECOMMERCE"
     AGRIBUSINESS = "AGRIBUSINESS"
+    BAKERY = "BAKERY"
+    PHARMACY = "PHARMACY"
+    PETSHOP = "PETSHOP"
+    BEAUTY_SALON = "BEAUTY_SALON"
+    GYM = "GYM"
+    CLINIC = "CLINIC"
+    HOTEL = "HOTEL"
+    SCHOOL = "SCHOOL"
 
 
 class CompanySize(StrEnum):
