@@ -109,6 +109,20 @@ def hire_candidate(client, h, cid, role, regime="CLT", index=0, factor="1.2", **
     return out["company"]
 
 
+def hire_staff(client, h, cid, kind, level="MID", factor="1.2", salary=None, index=0):
+    """Contrata marketeiro/gerente/CEO/contratador pelo fluxo negociado: o `index`-ésimo candidato do nível, pagando `factor` x a pretensão
+    (ou `salary`). Devolve o detalhe da empresa."""
+    r = client.post(f"{C}/{cid}/staff/{kind}/candidates", headers=h)
+    assert r.status_code == 200, r.text
+    cand = [x for x in r.json()["candidates"] if x["level"] == level][index]
+    pay = salary if salary is not None else str((D(cand["asking_salary"]) * D(factor)).quantize(D("1")))
+    r = client.post(f"{C}/{cid}/staff/{kind}/hire", headers=h, json={"candidate_id": cand["id"], "salary": pay})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["accepted"] is True, out["message"]
+    return out["company"]
+
+
 def staff_up(client, h, cid, productive=True, regime="CLT"):
     """Contrata os cargos OBRIGATÓRIOS que faltam e (se `productive`) a equipe produtiva sugerida do segmento, pelo fluxo novo
     (candidatos -> proposta), de forma determinística: sempre o primeiro candidato, pagando 1,2x a pretensão."""
@@ -885,7 +899,8 @@ def test_company_accounts_and_data_are_isolated_between_users(client, rich):
                                ("post", f"/{cid}/candidates", {"role": "barista", "regime": "CLT"}),
                                ("post", f"/{cid}/hire", {"candidate_id": "202611-barista-CLT-c0", "salary": "2000", "hours_week": 44, "schedule": "5x2",
                                                          "regime": "CLT", "idempotency_key": key()}),
-                               ("post", f"/{cid}/recruiter", {"tier": "BASIC", "idempotency_key": key()}),
+                               ("post", f"/{cid}/staff/CEO/candidates", None),
+                               ("post", f"/{cid}/staff/CEO/hire", {"candidate_id": "202611-CEO-LOW-0", "salary": "9000"}),
                                ("post", f"/{cid}/recruiter/hire-mandatory", {"idempotency_key": key()}),
                                ("put", f"/{cid}/recruiter/settings", {"max_salary": "3000"}),
                                ("post", f"/{cid}/loans", {"amount": "1000", "term_months": 6}),

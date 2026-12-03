@@ -256,6 +256,7 @@ function BuyCompanies({ mine, onDone }: { mine: Company[]; onDone: (id: number) 
       <div className="goods-grid">{data.listings.map((t) => (
         <div key={t.key} className="card good-card">
           <div className="row between"><b>{t.name}</b><span className="chip">{t.size_label}</span></div>
+          {t.origin_label && <span className={`chip ${t.origin === "PLAYER" ? "up" : "down"}`}>{t.origin === "PLAYER" ? "👤 " : "⚔️ "}{t.origin_label}</span>}
           <span className="muted small">{t.flag} {t.country_name} · {t.segment_label} · {t.employees} funcionários · relevância {t.relevance}</span>
           <span className="small">Faturamento {fmtBRL(String(t.monthly_revenue))}/mês · margem {t.margin_pct}% · patrimônio {fmtBRL(String(t.assets))}</span>
           <span className="small">Avaliação: <b>{fmtBRL(String(t.valuation))}</b> · pedem <b>{fmtBRL(t.ask_now)}</b></span>

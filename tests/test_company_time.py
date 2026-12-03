@@ -7,7 +7,7 @@ from sqlalchemy import select
 from backend.models import Company, CompanyEvent, CompanyEventType, LifeProfile, WorldEvent
 from backend.services import economy_service
 from tests.conftest import credit
-from tests.test_companies import C, close, create, detail
+from tests.test_companies import C, close, create, detail, hire_staff
 from tests.test_multiplayer import life
 
 
@@ -65,7 +65,7 @@ def test_without_free_time_the_owner_cannot_act_and_ceo_fixes_it(client, auth_he
     p = _profile(db, w)
     p.hours_used = 0
     db.commit()
-    assert client.post(f"{C}/{cid}/aides/CEO", headers=h, json={"level": "MID"}).status_code == 200      # contratar o CEO (3h)
+    assert hire_staff(client, h, cid, "CEO", "MID")      # contratar o CEO (3h)
     p = _profile(db, w)
     assert p.company_hours == 0                                                       # CEO: a administração mensal some
     p.hours_used = 10_000
@@ -76,7 +76,7 @@ def test_without_free_time_the_owner_cannot_act_and_ceo_fixes_it(client, auth_he
 def test_recruiter_hiring_costs_the_owner_no_time(client, auth_headers, db):
     g, h, cid = _setup(client, auth_headers, db)
     w = _world(db, g)
-    assert client.post(f"{C}/{cid}/recruiter", headers=h, json={"tier": "BASIC", "idempotency_key": uuid.uuid4().hex}).status_code == 200
+    assert hire_staff(client, h, cid, "RECRUITER", "LOW")
     assert client.put(f"{C}/{cid}/recruiter/settings", headers=h, json={"max_salary": "20000", "hours_week": 40, "regime_policy": "BOTH"}).status_code == 200
     used = _profile(db, w).hours_used
     r = client.post(f"{C}/{cid}/recruiter/hire-mandatory", headers=h, json={"idempotency_key": uuid.uuid4().hex})
@@ -87,7 +87,7 @@ def test_recruiter_hiring_costs_the_owner_no_time(client, auth_headers, db):
 def test_ceo_decides_pending_company_decisions_alone_and_logs_them(client, auth_headers, db):
     g, h, cid = _setup(client, auth_headers, db)
     w = _world(db, g)
-    assert client.post(f"{C}/{cid}/aides/CEO", headers=h, json={"level": "HIGH"}).status_code == 200
+    assert hire_staff(client, h, cid, "CEO", "HIGH")
     c = db.get(Company, cid)
     month = db.scalar(select(__import__("backend.models", fromlist=["SimMonth"]).SimMonth.ref_month).where(
         __import__("backend.models", fromlist=["SimMonth"]).SimMonth.user_id == w, __import__("backend.models", fromlist=["SimMonth"]).SimMonth.status == "OPEN"))
@@ -105,9 +105,7 @@ def test_ceo_decides_pending_company_decisions_alone_and_logs_them(client, auth_
 
 def test_marketer_runs_the_same_campaign_as_the_owner_and_logs_it(client, auth_headers, db):
     g, h, cid = _setup(client, auth_headers, db)
-    r = client.post(f"{C}/{cid}/aides/MARKETER", headers=h, json={"level": "HIGH"})
-    assert r.status_code == 200, r.text
-    mk = (r.json()["aides"] or {}).get("MARKETER") or {}
+    mk = (hire_staff(client, h, cid, "MARKETER", "HIGH")["aides"] or {}).get("MARKETER") or {}
     if mk:
         assert float((mk.get("settings") or mk.get("briefing") or {}).get("monthly_budget", 1)) > 0      # nasce com orçamento (antes: R$ 0, nunca rodava)
     c = db.get(Company, cid)
@@ -128,7 +126,7 @@ def test_marketer_runs_the_same_campaign_as_the_owner_and_logs_it(client, auth_h
 
 def test_marketer_without_budget_says_so_in_the_log(client, auth_headers, db):
     g, h, cid = _setup(client, auth_headers, db)
-    assert client.post(f"{C}/{cid}/aides/MARKETER", headers=h, json={"level": "MID"}).status_code == 200
+    assert hire_staff(client, h, cid, "MARKETER", "MID")
     r = client.put(f"{C}/{cid}/aides/MARKETER/briefing", headers=h, json={"monthly_budget": "0"})
     assert r.status_code == 200, r.text
     c = db.get(Company, cid)

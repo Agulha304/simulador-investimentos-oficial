@@ -642,3 +642,52 @@ def test_friends_show_online_only_when_recently_seen(client, auth_headers, db):
     assert client.get(f"{S}/overview", headers=auth_headers).json()["friends"][0]["online"] is False
     # quem não é amigo não mostra presença (nem na busca)
     assert all("online" not in x for x in client.get(f"{S}/search?q=Bia", headers=auth_headers).json())
+
+
+# ------------------------------------------------------------------ comprar empresas: concorrentes e empresas de outros jogadores
+def _acq(client, h):
+    r = client.get("/api/companies/acquisitions", headers=h)
+    assert r.status_code == 200, r.text
+    return {x["key"]: x for x in r.json()["listings"]}
+
+
+def test_other_players_company_is_for_sale_but_never_to_its_own_owner(client, auth_headers, db):
+    m = setup_match(client, auth_headers)
+    credit(client, m["ha"], "5000000")
+    credit(client, m["hb"], "5000000")
+    from tests.test_companies import create
+    cid = create(client, m["hb"], name="Café da Bia", extra="100000").json()["company"]["id"]
+    seen = [x for x in _acq(client, m["ha"]).values() if x.get("origin") == "PLAYER"]
+    assert [x["name"] for x in seen] == ["Café da Bia"] and seen[0]["owner"] == "Bia" and seen[0]["ask_now"]
+    assert not [x for x in _acq(client, m["hb"]).values() if x.get("origin") == "PLAYER"]          # a dona não vê a própria empresa à venda
+
+
+def test_buying_a_players_company_closes_it_and_pays_the_seller(client, auth_headers, db):
+    from backend.models import LedgerEntry
+    m = setup_match(client, auth_headers)
+    credit(client, m["ha"], "5000000")
+    credit(client, m["hb"], "5000000")
+    from tests.test_companies import create
+    cid = create(client, m["hb"], name="Café da Bia", extra="100000").json()["company"]["id"]
+    row = next(x for x in _acq(client, m["ha"]).values() if x.get("origin") == "PLAYER")
+    r = client.post("/api/companies/acquisitions/negotiate", headers=m["ha"], json={"target_key": row["key"], "offer": row["ask_now"], "mode": "KEEP"})
+    assert r.status_code == 200 and r.json()["status"] == "ACCEPTED", r.text
+    db.expire_all()
+    assert db.get(Company, cid).status.value == "CLOSED"                                          # a empresa deixa de existir para a vendedora
+    paid = db.scalars(select(LedgerEntry).where(LedgerEntry.user_id == db.get(Company, cid).user_id, LedgerEntry.description.like("Venda da empresa%"))).all()
+    assert len(paid) == 1 and paid[0].amount > 0
+    assert not [x for x in _acq(client, m["ha"]).values() if x.get("origin") == "PLAYER"]         # e some da lista
+
+
+def test_competitor_that_opened_near_you_is_also_for_sale(client, auth_headers, db):
+    from backend.models import SimMonth
+    from tests.test_companies import create, fund
+    fund(client, auth_headers)
+    cid = create(client, auth_headers, name="Café Um", extra="50000").json()["company"]["id"]
+    co = db.get(Company, cid)
+    month = db.scalar(select(SimMonth.ref_month).where(SimMonth.user_id == co.user_id, SimMonth.status == "OPEN"))
+    db.add(WorldEvent(user_id=co.user_id, key="concorrente", name="Concorrente entra no mercado — Café Um", description="x", category="BUSINESS", scope="COMPANY",
+                      sector=co.segment.value, company_id=co.id, positive=False, intensity=2, start_month=month, end_month=month, effects={}, status="ACTIVE", options=[]))
+    db.commit()
+    comp = [x for x in _acq(client, auth_headers).values() if x.get("origin") == "COMPETITOR"]
+    assert len(comp) == 1 and comp[0]["segment"] == co.segment.value and "Café Um" in comp[0]["origin_label"]

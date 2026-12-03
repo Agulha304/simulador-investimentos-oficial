@@ -5,7 +5,7 @@ from decimal import Decimal
 from backend.services import company_aides as aides
 from backend.services import company_rules as rules
 from backend.models import CompanySize
-from tests.test_companies import C, close, create_ok, detail, key, rich  # noqa: F401
+from tests.test_companies import C, close, create_ok, detail, hire_staff, key, rich  # noqa: F401
 
 D = Decimal
 NEW_RULES = True            # roda com a dificuldade e os prazos reais (ver conftest._legacy_economy)
@@ -60,13 +60,12 @@ def test_aide_api_hire_briefing_and_dismiss(client, rich):
     cid = create_ok(client, rich, staff=False, extra="300000")["company"]["id"]
     d = detail(client, rich, cid)
     assert d["opens_month"] is not None and set(d["aide_options"]) == {"marketer", "manager", "ceo"}
-    r = client.post(f"{C}/{cid}/aides/MARKETER", headers=rich, json={"level": "MID"})
-    assert r.status_code == 200 and r.json()["aides"]["marketer"]["level"] == "MID"
-    assert client.post(f"{C}/{cid}/aides/MARKETER", headers=rich, json={"level": "XX"}).status_code == 400
+    d = hire_staff(client, rich, cid, "MARKETER", "MID")
+    assert d["aides"]["marketer"]["level"] == "MID" and d["aides"]["marketer"]["name"]
+    assert client.post(f"{C}/{cid}/staff/XX/candidates", headers=rich).status_code == 400
     r = client.put(f"{C}/{cid}/aides/MARKETER/briefing", headers=rich, json={"monthly_budget": "2500"})
     assert r.status_code == 200 and r.json()["aides"]["marketer"]["settings"]["monthly_budget"] == "2500.00"
-    r = client.post(f"{C}/{cid}/aides/MANAGER", headers=rich, json={"level": "HIGH"})
-    assert r.status_code == 200
+    hire_staff(client, rich, cid, "MANAGER", "HIGH")
     r = client.put(f"{C}/{cid}/aides/MANAGER/briefing", headers=rich, json={"rigor": 85})
     assert r.json()["aides"]["manager"]["productivity_pct"] > 0 and r.json()["aides"]["manager"]["quit_chance_pct"] > 0
     assert client.delete(f"{C}/{cid}/aides/MARKETER", headers=rich).json()["aides"]["marketer"] is None

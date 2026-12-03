@@ -26,6 +26,7 @@ from backend.services import world_service as wsvc
 from backend.services import company_franchise as franchise_svc
 from backend.services import company_ipo as ipo_svc
 from backend.services import company_recruiter_service as recsvc
+from backend.services import company_staff_hire as staffhire
 from backend.services import company_rules as rules
 from backend.services import company_service as cs
 from backend.services import company_taxes as ctax
@@ -453,10 +454,24 @@ def _report(db: Session, user_id: int, company_id: int, rep: dict) -> s.Recruite
     return s.RecruiterReportOut(**rep, company=_detail(db, cs.get_company(db, user_id, company_id)))
 
 
-@router.post("/{company_id}/aides/{kind}", response_model=s.CompanyDetailOut)
-def aide_hire(company_id: int, kind: str, body: s.AideHireIn, user: CurrentUser, db: DbSession):
-    """Contrata (ou troca o nível d)o marketeiro (MARKETER) ou gerente (MANAGER): baixo, médio ou alto nível. Taxa mensal no fechamento."""
-    return _run(db, lambda: _act(db, user.id, company_id, lambda m: aidesvc.hire(db, user.id, m, company_id, kind, body.level)))
+@router.post("/{company_id}/staff/{kind}/candidates")
+def staff_candidates(company_id: int, kind: str, user: CurrentUser, db: DbSession):
+    """Candidatos a marketeiro (MARKETER), gerente (MANAGER), CEO ou contratador (RECRUITER): nome, nível de proficiência, experiência e pretensão."""
+    def go():
+        month = bs.ensure_setup(db, user.id)
+        return {"month": month.ref_month, "candidates": staffhire.candidates(db, user.id, month, company_id, kind)}
+    return _run(db, go)
+
+
+@router.post("/{company_id}/staff/{kind}/hire", response_model=s.HireOut)
+def staff_hire(company_id: int, kind: str, body: s.StaffHireIn, user: CurrentUser, db: DbSession):
+    """Proposta salarial a um candidato: aceita, contrapropõe ou recusa (fica indisponível no mês). Substitui quem ocupa o cargo."""
+    def go():
+        month = bs.ensure_setup(db, user.id)
+        res = staffhire.hire_person(db, user.id, month, company_id, kind, body.candidate_id, body.salary)
+        return s.HireOut(accepted=res["status"] == "ACCEPTED", status=res["status"], message=res["message"], counter_offer=res["counter_offer"],
+                         company=_detail(db, cs.get_company(db, user.id, company_id)))
+    return _run(db, go)
 
 
 @router.delete("/{company_id}/aides/{kind}", response_model=s.CompanyDetailOut)
@@ -491,12 +506,6 @@ def ipo_sell(company_id: int, body: s.StakeIn, user: CurrentUser, db: DbSession)
 @router.post("/{company_id}/ipo/buyback", response_model=s.CompanyDetailOut)
 def ipo_buyback(company_id: int, body: s.StakeIn, user: CurrentUser, db: DbSession):
     return _run(db, lambda: _act(db, user.id, company_id, lambda m: ipo_svc.buy_back(db, user.id, m, company_id, body.pct, body.idempotency_key)))
-
-
-@router.post("/{company_id}/recruiter", response_model=s.CompanyDetailOut)
-def recruiter_hire(company_id: int, body: s.RecruiterHireIn, user: CurrentUser, db: DbSession):
-    """Contrata o contratador (headhunter) no nível pedido ou troca o nível. Opcional; taxa mensal no fechamento."""
-    return _run(db, lambda: _act(db, user.id, company_id, lambda m: recsvc.hire_recruiter(db, user.id, m, company_id, body.tier, body.idempotency_key)))
 
 
 @router.delete("/{company_id}/recruiter", response_model=s.CompanyDetailOut)

@@ -122,7 +122,7 @@ def active_recruiter(db: Session, c: Company) -> CompanyRecruiter | None:
 def recruiter_fee(db: Session, c: Company) -> Decimal:
     """Taxa mensal do contratador ativo (0 sem contratador): entra nas obrigações mensais e no runway."""
     r = active_recruiter(db, c)
-    return recruiter.monthly_fee(r.tier, c.size) if r is not None else ZERO
+    return (quantize_money(r.salary) if r.salary is not None else recruiter.monthly_fee(r.tier, c.size)) if r is not None else ZERO
 
 
 def active_aide(db: Session, c: Company, kind: str) -> CompanyAide | None:
@@ -131,7 +131,7 @@ def active_aide(db: Session, c: Company, kind: str) -> CompanyAide | None:
 
 def aide_fees(db: Session, c: Company) -> Decimal:
     """Taxas mensais do marketeiro e do gerente ativos (0 sem eles)."""
-    return quantize_money(sum((aides.monthly_fee(a.kind, a.level, c.size) for a in db.scalars(select(CompanyAide).where(
+    return quantize_money(sum((aides.fee_for(a, c.size) for a in db.scalars(select(CompanyAide).where(
         CompanyAide.company_id == c.id, CompanyAide.status == "ACTIVE"))), ZERO))
 
 
@@ -1636,11 +1636,11 @@ def _process_company(db: Session, c: Company, month: SimMonth) -> CompanyMonth:
     rfee = recruiter_fee(db, c)
     if rfee > 0:                                          # contratador (headhunter) opcional: taxa mensal por nível, linha FEES
         rec = active_recruiter(db, c)
-        _post(db, c, ref, kind=FlowKind.EXPENSE, amount=rfee, desc=f"Taxa mensal do contratador ({recruiter.tier_of(rec.tier).label})",
+        _post(db, c, ref, kind=FlowKind.EXPENSE, amount=rfee, desc=f"{'Salário' if rec.salary is not None else 'Taxa mensal'} do contratador{' ' + rec.name if rec.name else ''} ({recruiter.tier_of(rec.tier).label})",
               line="FEES", key=f"{k}:recruiter", overdraft=True)
     for a in db.scalars(select(CompanyAide).where(CompanyAide.company_id == c.id, CompanyAide.status == "ACTIVE")):
-        _post(db, c, ref, kind=FlowKind.EXPENSE, amount=aides.monthly_fee(a.kind, a.level, c.size),
-              desc=f"Taxa mensal: {aides.KIND_LABEL[a.kind].lower()} ({aides.LEVEL_LABEL[a.level]})", line="FEES", key=f"{k}:aide:{a.kind}", overdraft=True)
+        _post(db, c, ref, kind=FlowKind.EXPENSE, amount=aides.fee_for(a, c.size),
+              desc=f"{'Salário' if a.salary is not None else 'Taxa mensal'}: {aides.KIND_LABEL[a.kind].lower()}{' ' + a.name if a.name else ''} ({aides.LEVEL_LABEL[a.level]})", line="FEES", key=f"{k}:aide:{a.kind}", overdraft=True)
     asset_costs = ZERO
     goods = list(db.scalars(select(Good).where(Good.owner_account_id == c.account_id, Good.status == GoodStatus.ACTIVE).order_by(Good.id)))
     costs_by_good: dict[int, list] = {}

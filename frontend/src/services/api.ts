@@ -329,13 +329,14 @@ export interface CoRecruiterSettings {
   supplier_overrides: Record<string, CoSupplierLimitsBrief>;
 }
 export interface CoRecruiter {
+  name?: string | null; experience_years?: number | null;
   tier: CoRecruiterTier; tier_label: string; status: "ACTIVE" | "ENDED"; hired_month: string; ended_month: string | null; monthly_fee: Decimal; commission_pct: number;
   settings: CoRecruiterSettings; proposals?: Omit<CoRecruiterReport, "company">[]; pool: number; offers: number; find_chance_pct: number; discount_pct: number; success_pct: number;
 }
 export interface CoRecruiterHired {
   name: string; role: string; role_label: string; regime: CoRegime; level: string; salary: string; hours_week: number; schedule: CoSchedule; monthly_cost: string;
   commission: string; lawsuit_history: number; why_regime: string; cost_benefit: number;
-  asking_salary?: string; over_budget?: string; wage_floor_applied?: boolean; experience_years?: number; idx?: number;
+  asking_salary?: string; over_budget?: string; wage_floor_applied?: boolean; experience_years?: number; idx?: number; aide?: boolean;
 }
 export interface CoRecruiterSkipped { role?: string; role_label?: string; category?: string; label?: string; requested?: number; hired?: number; missing?: number; reason: string }
 export interface CoRecruiterContracted {
@@ -383,7 +384,9 @@ export interface CoRelocateQuote {
 }
 export type CoAideKind = "MARKETER" | "MANAGER" | "CEO";
 export type CoAideLevel = "LOW" | "MID" | "HIGH";
-export interface CoAide { kind: CoAideKind; level: CoAideLevel; label: string; fee: Decimal; settings: { monthly_budget?: string; rigor?: number; focus?: string };
+export interface CoStaffCandidate { id: string; kind: CoAideKind | "RECRUITER"; name: string; level: CoAideLevel; level_label: string; experience_years: number; asking_salary: string }
+export interface CoStaffHireResult { accepted: boolean; status: "ACCEPTED" | "COUNTER" | "REFUSED"; message: string; counter_offer: Decimal | null; company: CompanyDetail | null }
+export interface CoAide { kind: CoAideKind; name?: string | null; experience_years?: number | null; level: CoAideLevel; label: string; fee: Decimal; settings: { monthly_budget?: string; rigor?: number; focus?: string };
   hired_month: string; productivity_pct?: number; quit_chance_pct?: number; focus?: string; focus_label?: string; reports?: { month: string; text: string; spent: string; ok: boolean }[] }
 export interface CoAideOption { level: CoAideLevel; label: string; fee: Decimal }
 export interface CoFranchise {
@@ -579,10 +582,10 @@ export const api = {
     request<CoAcquisitions & { status: string; message: string; counter?: string; rounds_left?: number; company_id?: number }>("/companies/acquisitions/negotiate", { method: "POST", body: JSON.stringify(body) }),
   coHire: (id: number, body: Omit<CoHireBody, "idempotency_key"> & { idempotency_key?: string }) =>
     request<CoHireResult>(`/companies/${id}/hire`, { method: "POST", body: JSON.stringify({ ...body, idempotency_key: body.idempotency_key ?? crypto.randomUUID() }) }),
-  coRecruiterHire: (id: number, tier: CoRecruiterTier) =>
-    request<CompanyDetail>(`/companies/${id}/recruiter`, { method: "POST", body: JSON.stringify({ tier, idempotency_key: crypto.randomUUID() }) }),
-  coAideHire: (id: number, kind: CoAideKind, level: CoAideLevel) =>
-    request<CompanyDetail>(`/companies/${id}/aides/${kind}`, { method: "POST", body: JSON.stringify({ level }) }),
+  coStaffCandidates: (id: number, kind: CoAideKind | "RECRUITER") =>
+    request<{ month: string; candidates: CoStaffCandidate[] }>(`/companies/${id}/staff/${kind}/candidates`, { method: "POST" }),
+  coStaffHire: (id: number, kind: CoAideKind | "RECRUITER", candidate_id: string, salary: string) =>
+    request<CoStaffHireResult>(`/companies/${id}/staff/${kind}/hire`, { method: "POST", body: JSON.stringify({ candidate_id, salary }) }),
   coAideDismiss: (id: number, kind: CoAideKind) => request<CompanyDetail>(`/companies/${id}/aides/${kind}`, { method: "DELETE" }),
   coAideBriefing: (id: number, kind: CoAideKind, body: { monthly_budget?: string; rigor?: number; focus?: string }) =>
     request<CompanyDetail>(`/companies/${id}/aides/${kind}/briefing`, { method: "PUT", body: JSON.stringify(body) }),
@@ -648,7 +651,7 @@ export const api = {
 export interface CoAcqTarget {
   key: string; name: string; segment: string; segment_label: string; size: string; size_label: string; country: string; country_name: string; flag: string; currency: string;
   relevance: number; reputation: number; employees: number; monthly_revenue: number; annual_profit: number; margin_pct: number; assets: number; valuation: number;
-  ask: number; ask_now: string; months_for_sale: number;
+  ask: number; ask_now: string; months_for_sale: number; origin?: "COMPETITOR" | "PLAYER"; origin_label?: string; owner?: string;
   deal: null | { id: number; status: string; rounds: number; ask: string; last_offer: string | null; price: string | null; log: { month: string; offer: string; status: string; message?: string }[] };
 }
 export interface CoAcquisitions { month: string; listings: CoAcqTarget[]; max_rounds: number; done: { name: string; price: string; month: string | null; mode: string | null }[] }

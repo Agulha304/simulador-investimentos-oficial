@@ -395,8 +395,11 @@ def on_company_created(db: Session, user_id: int, company: Company) -> int:
     """Quem abre uma empresa vira concorrente dos outros jogadores da partida: eles ganham uma decisão (se tiverem empresa do mesmo ramo)."""
     from backend.services import economy_service
     n = 0
+    me = db.scalar(select(Game.account_id).where(Game.world_user_id == user_id))
     for _m, mem in peer_worlds(db, user_id):
         w = _world_of(db, mem)
+        if w == user_id or (me is not None and db.scalar(select(Game.account_id).where(Game.world_user_id == w)) == me):
+            continue                                    # nunca vira concorrente de si mesmo (outra empresa/partida da mesma conta)
         rival = db.scalar(select(Company).where(Company.user_id == w, Company.segment == company.segment, Company.status == CompanyStatus.ACTIVE,
                                                 Company.id != company.id).order_by(Company.id))
         if rival is None:

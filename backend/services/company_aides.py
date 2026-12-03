@@ -75,6 +75,11 @@ def monthly_fee(kind: str, level: str, size: CompanySize) -> Decimal:
     return quantize_money(tier.fee * FEE_SIZE_MULT[size])
 
 
+def fee_for(a, size: CompanySize) -> Decimal:
+    """Custo mensal do profissional: o salário NEGOCIADO (pessoa contratada) ou, em contratos antigos, a taxa da tabela do nível."""
+    return quantize_money(a.salary) if getattr(a, "salary", None) is not None else monthly_fee(a.kind, a.level, size)
+
+
 def build_briefing(kind: str, raw: dict) -> dict:
     """Valida o briefing (dict JSON) e devolve a forma persistida."""
     if kind == "MARKETER":

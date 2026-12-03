@@ -386,6 +386,9 @@ class CompanyRecruiter(Base):
     ended_month: Mapped[date | None] = mapped_column(Date)
     settings: Mapped[dict] = mapped_column(JSON, default=dict)
     last_key: Mapped[str | None] = mapped_column(String(100), nullable=True)               # última chave de idempotência (contratar/trocar)
+    name: Mapped[str | None] = mapped_column(String(80), nullable=True)                    # pessoa contratada (negociada); nulo = contrato antigo por nível
+    salary: Mapped[Decimal | None] = mapped_column(Money(), nullable=True)                 # salário mensal negociado (substitui a taxa por nível)
+    experience_years: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class CompanyRecruiterRun(Base):
@@ -423,6 +426,9 @@ class CompanyAide(Base):
     hired_month: Mapped[date] = mapped_column(Date)
     ended_month: Mapped[date | None] = mapped_column(Date)
     settings: Mapped[dict] = mapped_column(JSON, default=dict)
+    name: Mapped[str | None] = mapped_column(String(80), nullable=True)                   # pessoa contratada (negociada); nulo = contrato antigo por nível
+    salary: Mapped[Decimal | None] = mapped_column(Money(), nullable=True)                # salário mensal negociado (substitui a taxa por nível)
+    experience_years: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class CompanyFranchise(Base):

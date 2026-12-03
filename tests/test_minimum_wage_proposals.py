@@ -6,7 +6,7 @@ from backend.models import Employee
 from backend.services import minimum_wage as mw
 from sqlalchemy import select
 from tests.test_company_recruiter import hire_rec, new_company, post  # noqa: F401
-from tests.test_companies import C, create_ok, detail, key, rich  # noqa: F401
+from tests.test_companies import C, close, create_ok, detail, hire_staff, key, rich  # noqa: F401
 
 D = Decimal
 
@@ -109,3 +109,70 @@ def test_proposal_shows_someone_even_when_nobody_fits_the_briefing(client, rich,
     assert not _employees(db, cid)                                                   # e só o dono decide
     ok = client.post(f"{C}/{cid}/recruiter/proposals/{prop['proposal_id']}/approve", headers=rich)
     assert ok.status_code == 200 and len(ok.json()["hired"]) == 1
+
+
+# ------------------------------------------------------------------ marketeiro, gerente, CEO e contratador: pessoas com nome, nível e salário negociado
+
+def _staff_candidates(client, h, cid, kind):
+    r = client.post(f"{C}/{cid}/staff/{kind}/candidates", headers=h)
+    assert r.status_code == 200, r.text
+    return r.json()["candidates"]
+
+
+def test_staff_candidates_have_names_levels_and_negotiable_salaries(client, rich):
+    cid = new_company(client, rich)
+    for kind in ("MARKETER", "MANAGER", "CEO", "RECRUITER"):
+        cands = _staff_candidates(client, rich, cid, kind)
+        assert {x["level"] for x in cands} == {"LOW", "MID", "HIGH"} and all(x["name"] and D(x["asking_salary"]) > 0 for x in cands)
+        by = {lv: max(D(x["asking_salary"]) for x in cands if x["level"] == lv) for lv in ("LOW", "MID", "HIGH")}
+        assert by["LOW"] < by["MID"] < by["HIGH"]                                   # proficiência maior pede mais
+    assert _staff_candidates(client, rich, cid, "CEO") == _staff_candidates(client, rich, cid, "CEO")        # determinístico no mês
+
+
+def test_staff_hire_negotiation_counter_refusal_and_named_aide(client, rich):
+    cid = new_company(client, rich)
+    cand = _staff_candidates(client, rich, cid, "MARKETER")[0]
+    ask = D(cand["asking_salary"])
+    body = {"candidate_id": cand["id"], "salary": str((ask * D("0.5")).quantize(D("1")))}
+    low = client.post(f"{C}/{cid}/staff/MARKETER/hire", headers=rich, json=body).json()
+    assert low["status"] == "REFUSED" and low["accepted"] is False                  # muito abaixo: recusa e some da lista do mês
+    assert cand["id"] not in {x["id"] for x in _staff_candidates(client, rich, cid, "MARKETER")}
+    assert detail(client, rich, cid)["aides"]["marketer"] is None
+    cand = _staff_candidates(client, rich, cid, "MARKETER")[0]
+    ask = D(cand["asking_salary"])
+    mid = client.post(f"{C}/{cid}/staff/MARKETER/hire", headers=rich, json={"candidate_id": cand["id"], "salary": str((ask * D("0.85")).quantize(D("1")))}).json()
+    assert mid["status"] in ("COUNTER", "ACCEPTED")
+    if mid["status"] == "COUNTER":
+        assert D(mid["counter_offer"]) < ask and detail(client, rich, cid)["aides"]["marketer"] is None
+        ok = client.post(f"{C}/{cid}/staff/MARKETER/hire", headers=rich, json={"candidate_id": cand["id"], "salary": mid["counter_offer"]}).json()
+        assert ok["status"] == "ACCEPTED"
+    m = detail(client, rich, cid)["aides"]["marketer"]
+    assert m["name"] == cand["name"] and m["level"] == cand["level"] and D(m["fee"]) <= ask       # fee = salário negociado
+    assert client.post(f"{C}/{cid}/staff/MARKETER/hire", headers=rich, json={"candidate_id": "202601-MARKETER-LOW-0", "salary": "100"}).status_code == 400
+
+
+def test_staff_salary_is_charged_at_month_close_and_ceo_is_hired_by_negotiation(client, rich, db):
+    cid = new_company(client, rich, extra="600000")
+    d = hire_staff(client, rich, cid, "CEO", "HIGH", salary="150000")
+    assert d["aides"]["ceo"]["name"] and D(d["aides"]["ceo"]["fee"]) == D("150000.00")
+    assert D(d["monthly_obligations"]) >= D("150000")
+    assert close(client, rich).status_code == 200
+
+
+# ------------------------------------------------------------------ o contratador também traz marketeiro e CEO
+
+def test_recruiter_proposes_marketer_and_ceo_and_approval_hires_them(client, rich, db):
+    cid = new_company(client, rich, extra="600000")
+    hire_rec(client, rich, cid, "ELITE", max_salary="60000")
+    prop = post(client, rich, cid, "propose-team", roles=[{"role": "AIDE:MARKETER", "count": 1}, {"role": "AIDE:CEO", "count": 1}]).json()
+    assert prop["status"] == "PENDING" and {h["role"] for h in prop["hired"]} == {"AIDE:MARKETER", "AIDE:CEO"}
+    assert all(h["name"] and h["aide"] and D(h["salary"]) > 0 for h in prop["hired"])
+    d = detail(client, rich, cid)
+    assert d["aides"]["marketer"] is None and d["aides"]["ceo"] is None                     # só depois da aprovação
+    ok = client.post(f"{C}/{cid}/recruiter/proposals/{prop['proposal_id']}/approve", headers=rich).json()
+    assert ok["status"] == "APPROVED" and len(ok["hired"]) == 2 and not ok["skipped"]
+    d = detail(client, rich, cid)
+    names = {h["role"]: h["name"] for h in prop["hired"]}
+    assert d["aides"]["marketer"]["name"] == names["AIDE:MARKETER"] and d["aides"]["ceo"]["name"] == names["AIDE:CEO"]
+    bad = post(client, rich, cid, "propose-team", roles=[{"role": "AIDE:MARKETER", "count": 2}])
+    assert bad.status_code == 400

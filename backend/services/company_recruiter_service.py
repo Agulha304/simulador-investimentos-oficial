@@ -15,6 +15,7 @@ from backend.core.money import quantize_money
 from backend.models import (
     Company, CompanyEventType, CompanyRecruiter, CompanyRecruiterRun, EmployeeRegime, FlowKind, SimMonth, WorkSchedule,
 )
+from backend.services import company_aides as aides
 from backend.services import company_recruiter as rec
 from backend.services import company_team as team
 from backend.services import company_rules as rules
@@ -42,6 +43,29 @@ def _categories(c: Company) -> set[str]:
 
 def settings_of(c: Company, row: CompanyRecruiter | None) -> rec.Settings:
     return rec.settings_from_json(row.settings if row else None, _categories(c))
+
+
+def fee_of(row: CompanyRecruiter, size) -> Decimal:
+    return quantize_money(row.salary) if row.salary is not None else rec.monthly_fee(row.tier, size)
+
+
+def activate_person(db: Session, c: Company, p, salary: Decimal, ref: date, via: str = "") -> CompanyRecruiter:
+    """Contrata uma PESSOA como contratador (candidato negociado): o nível dela define o nível do serviço (básico, profissional, elite)."""
+    from backend.services.company_staff_hire import TIER_OF_LEVEL
+    tier = TIER_OF_LEVEL[p.level]
+    row = _row(db, c)
+    if row is None:
+        row = CompanyRecruiter(company_id=c.id, tier=tier, status="ACTIVE", hired_month=ref, settings=rec.settings_to_json(rec.Settings()), last_key=None)
+        db.add(row)
+    else:
+        if row.status != "ACTIVE":
+            row.settings = rec.settings_to_json(rec.Settings())
+        row.tier, row.status, row.hired_month, row.ended_month = tier, "ACTIVE", ref, None
+    row.name, row.salary, row.experience_years = p.name, quantize_money(salary), p.experience_years
+    db.flush()
+    t = rec.tier_of(tier)
+    cs._event(db, c, ref, CompanyEventType.HIRE, f"Contratador {p.name} ({t.label}) contratado: salário mensal de {row.salary} e comissão de {int(t.commission * 100)}% por contratação", row.salary)
+    return row
 
 
 def hire_recruiter(db: Session, user_id: int, month: SimMonth, company_id: int, tier: str, idempotency_key: str) -> CompanyRecruiter:
@@ -206,6 +230,67 @@ class _Run:
         self.hired.append(self._item(plan, role, commission))
         return None
 
+    def _aide_item(self, kind: str, p, salary: Decimal, over: str) -> dict:
+        from backend.services import company_staff_hire as sh
+        return {"name": p.name, "role": f"AIDE:{kind}", "role_label": sh.LABEL[kind], "regime": "", "level": sh.level_label(kind, p.level),
+                "salary": str(salary), "hours_week": 0, "schedule": "", "monthly_cost": str(salary),
+                "commission": str(rec.commission(self.row.tier, salary)), "lawsuit_history": 0, "why_regime": "", "cost_benefit": 0.0,
+                "asking_salary": str(p.asking), "idx": int(p.id.rsplit("-", 1)[-1]), "over_budget": over, "wage_floor_applied": False,
+                "experience_years": p.experience_years, "productivity": 0.0, "aide": True, "aide_kind": kind}
+
+    def _skip_aide(self, kind: str, reason: str) -> None:
+        from backend.services import company_staff_hire as sh
+        self.skipped.append({"role": f"AIDE:{kind}", "role_label": sh.LABEL[kind], "requested": 1, "hired": 0, "missing": 1, "reason": reason})
+
+    def approve_aide(self, it: dict, user_id: int) -> None:
+        """Aprovação de um item de marketeiro/gerente/CEO: contrata a pessoa pelo salário negociado e cobra a comissão."""
+        from backend.services import company_staff_hire as sh
+        kind = it["aide_kind"]
+        p = sh.person(self.seed, self.c.id, self.ref, kind, self.c.size, int(it["idx"]))
+        salary, commission = D(it["salary"]), D(it["commission"])
+        if p.name != it["name"]:
+            return self._skip_aide(kind, f"não foi possível localizar {it['name']}")
+        if sh._block_key(p.id) in cs._blocked(self.db, self.c):
+            return self._skip_aide(kind, f"{it['name']} não está mais disponível")
+        if sh.current(self.db, self.c, kind) is not None:
+            return self._skip_aide(kind, f"a empresa já tem {sh.LABEL[kind].lower()} ativo")
+        balance = cs.cash(self.db, self.c)
+        if balance < commission:
+            return self._skip_aide(kind, f"caixa insuficiente para a comissão do contratador ({commission}); caixa atual: {balance}")
+        self.n += 1
+        cs._post(self.db, self.c, self.ref, kind=FlowKind.EXPENSE, amount=commission, desc=f"Comissão do contratador: {sh.LABEL[kind]} ({p.name})",
+                 line="HIRING", key=f"co:{self.c.id}:rec:{self.key}:{self.n}")
+        sh.activate(self.db, user_id, self.c, kind, p, salary, self.ref, " pelo contratador")
+        cs._block(self.db, self.c, cs._TokenBlock(sh._block_key(p.id)), self.ref, "HIRED")
+        self.cost += salary
+        self.commission += commission
+        self.hired.append(it)
+
+    def fill_aide(self, kind: str) -> None:
+        """Proposta de marketeiro/gerente/CEO: procura entre as pessoas do universo do nível, negocia o menor salário de cada uma e escolhe a de
+        maior proficiência que cabe no teto do briefing; se nenhuma couber, mostra a mais barata (fora do briefing)."""
+        from backend.services import company_staff_hire as sh
+        t = rec.tier_of(self.row.tier)
+        if sh.current(self.db, self.c, kind) is not None:
+            return self._skip_aide(kind, f"a empresa já tem {sh.LABEL[kind].lower()} ativo: dispense-o antes de pedir outro")
+        blocked = cs._blocked(self.db, self.c)
+        people = [p for p in sh.pool(self.seed, self.c.id, self.ref, kind, self.c.size, max(t.pool, 6)) if sh._block_key(p.id) not in blocked]
+        if not people:
+            return self._skip_aide(kind, "nenhum candidato disponível neste mês")
+        options = [(p, sh.min_acceptable(p, t.discount)) for p in people]
+        cap = self.cfg.max_salary
+        within = [o for o in options if o[1] <= cap]
+        if within:
+            p, sal = max(within, key=lambda o: (aides.LEVELS.index(o[0].level), -float(o[1])))
+            over = ""
+        else:
+            p, sal = min(options, key=lambda o: float(o[1]))
+            over = f"{p.name} pede no mínimo R$ {sal}, R$ {sal - cap} acima do teto de R$ {cap} do briefing"
+        item = self._aide_item(kind, p, sal, over)
+        self.cost += sal
+        self.commission += D(item["commission"])
+        self.hired.append(item)
+
     def fill(self, role: rules.Role, count: int, *, by_cost: bool, hours_options: list[int]) -> None:
         """Preenche até `count` vagas do cargo; o que não couber vira um item em `skipped` com o motivo."""
         done, reason = 0, ""
@@ -356,6 +441,11 @@ def propose_team(db: Session, user_id: int, month: SimMonth, company_id: int, ro
     seg = rules.SEGMENTS[c.segment]
     wanted: dict[str, int] = {}
     for r in roles:
+        if str(r["role"]).startswith("AIDE:"):                       # marketeiro, gerente ou CEO também podem vir pelo contratador
+            if str(r["role"])[5:] not in aides.KINDS or int(r["count"]) != 1:
+                raise FinanceError("peça 1 marketeiro, gerente ou CEO por vez (AIDE:MARKETER, AIDE:MANAGER ou AIDE:CEO)")
+            wanted[r["role"]] = 1
+            continue
         try:
             seg.role(r["role"])
         except KeyError:
@@ -368,7 +458,10 @@ def propose_team(db: Session, user_id: int, month: SimMonth, company_id: int, ro
     ref = month.ref_month
     run = _Run(db, c, row, cfg, ref, idempotency_key, cs._seed(db, user_id), check_runway=False, propose=True)
     for key, n in wanted.items():
-        run.fill(seg.role_for(key, c.size), n, by_cost=False, hours_options=[cfg.hours_week])
+        if key.startswith("AIDE:"):
+            run.fill_aide(key[5:])
+        else:
+            run.fill(seg.role_for(key, c.size), n, by_cost=False, hours_options=[cfg.hours_week])
     rep = run.report("PROPOSAL", _proposal_message(run, sum(wanted.values()), "funcionário(s)"))
     rep["proposal_for"] = "TEAM"
     return _save_proposal(db, c, idempotency_key, ref, rep)
@@ -405,6 +498,9 @@ def approve_proposal(db: Session, user_id: int, month: SimMonth, company_id: int
     seg = exe.seg
     blocked = cs._blocked(db, c)
     for it in rep.get("hired", []):
+        if it.get("aide"):
+            exe.approve_aide(it, user_id)
+            continue
         role = seg.role_for(it["role"], c.size)
         idx = int(it.get("idx", -1))
         base = team.build_candidate(seed, c.id, ref, role, EmployeeRegime.CLT, idx, "r") if idx >= 0 else None
@@ -539,7 +635,7 @@ def view(db: Session, c: Company) -> dict | None:
         return None
     t = rec.tier_of(row.tier)
     return {"tier": t.key, "tier_label": t.label, "status": row.status, "hired_month": row.hired_month, "ended_month": row.ended_month,
-            "monthly_fee": rec.monthly_fee(t.key, c.size) if row.status == "ACTIVE" else ZERO, "commission_pct": float(t.commission) * 100,
+            "monthly_fee": fee_of(row, c.size) if row.status == "ACTIVE" else ZERO, "name": row.name, "experience_years": row.experience_years, "commission_pct": float(t.commission) * 100,
             "settings": rec.settings_to_json(settings_of(c, row)), "proposals": pending_proposals(db, c) if row.status == "ACTIVE" else [],
             **_quality(t)}
 

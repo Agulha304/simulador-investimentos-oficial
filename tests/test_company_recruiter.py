@@ -11,7 +11,7 @@ from backend.services import company_rules as rules
 from backend.services import company_service as cs
 from backend.services import company_team as team
 from tests.test_companies import (  # noqa: F401  (fixtures e helpers compartilhados)
-    B, C, _flat_season, close, contract_suppliers, create, create_ok, detail, fund, key, rich,
+    B, C, _flat_season, close, contract_suppliers, create, create_ok, detail, fund, hire_staff, key, rich,
 )
 
 D = Decimal
@@ -19,8 +19,9 @@ REF = dt.date(2026, 11, 1)
 
 
 def hire_rec(client, h, cid, tier="ELITE", **settings):
-    r = client.post(f"{C}/{cid}/recruiter", headers=h, json={"tier": tier, "idempotency_key": key()})
-    assert r.status_code == 200, r.text
+    cur = detail(client, h, cid)["recruiter"]
+    if not (cur and cur["status"] == "ACTIVE" and cur["tier"] == tier):                                # já contratado neste nível: só atualiza o briefing
+        hire_staff(client, h, cid, "RECRUITER", {"BASIC": "LOW", "PRO": "MID", "ELITE": "HIGH"}[tier])
     body = {"max_salary": "30000", "schedule": "5x2", "regime_policy": "BOTH", **settings}
     r = client.put(f"{C}/{cid}/recruiter/settings", headers=h, json=body)
     assert r.status_code == 200, r.text
@@ -124,24 +125,20 @@ def test_recruiter_fee_scales_with_size():
 def test_hire_switch_dismiss_recruiter_and_monthly_fee(client, rich, db):
     cid = new_company(client, rich)
     d0 = detail(client, rich, cid)
-    k = key()
-    body = {"tier": "BASIC", "idempotency_key": k}
-    d1 = client.post(f"{C}/{cid}/recruiter", headers=rich, json=body).json()
-    assert d1["recruiter"]["tier"] == "BASIC" and d1["recruiter"]["status"] == "ACTIVE" and D(d1["recruiter"]["monthly_fee"]) == D(900)
+    d1 = hire_staff(client, rich, cid, "RECRUITER", "LOW", salary="3000")
+    r1 = d1["recruiter"]
+    assert r1["tier"] == "BASIC" and r1["status"] == "ACTIVE" and D(r1["monthly_fee"]) == D(3000) and r1["name"]     # salário negociado, não a tabela
     assert D(d1["company"]["cash"]) == D(d0["company"]["cash"])                                       # sem custo imediato
-    assert D(d1["monthly_obligations"]) == D(d0["monthly_obligations"]) + D(900)                      # taxa entra nas obrigações mensais...
+    assert D(d1["monthly_obligations"]) == D(d0["monthly_obligations"]) + D(3000)                     # salário entra nas obrigações mensais...
     assert D(d1["runway_months"]) == (D(d1["company"]["cash"]) / D(d1["monthly_obligations"])).quantize(D("0.01"))   # ...e no runway
     assert D(d1["runway_months"]) < D(d0["runway_months"])
-    again = client.post(f"{C}/{cid}/recruiter", headers=rich, json=body).json()                      # idempotente
-    assert again["recruiter"]["tier"] == "BASIC" and len(db.scalars(select(CompanyRecruiter)).all()) == 1
-    assert client.post(f"{C}/{cid}/recruiter", headers=rich, json={"tier": "GOLD", "idempotency_key": key()}).status_code == 400
-    d2 = client.post(f"{C}/{cid}/recruiter", headers=rich, json={"tier": "PRO", "idempotency_key": key()}).json()      # troca de nível
-    assert d2["recruiter"]["tier"] == "PRO" and D(d2["monthly_obligations"]) == D(d0["monthly_obligations"]) + D(2200)
+    d2 = hire_staff(client, rich, cid, "RECRUITER", "MID", salary="9000")                            # troca de pessoa e de nível
+    assert d2["recruiter"]["tier"] == "PRO" and d2["recruiter"]["name"] and D(d2["monthly_obligations"]) == D(d0["monthly_obligations"]) + D(9000)
     assert close(client, rich).status_code == 200                                                    # cobrança no fechamento (linha FEES)
     def rec_fees():
         return [e for e in db.scalars(select(LedgerEntry).where(LedgerEntry.company_id == cid, LedgerEntry.line == "FEES")) if "contratador" in e.description.lower()]
     fees = rec_fees()
-    assert len(fees) == 1 and fees[0].amount == D("2200.00") and "contratador" in fees[0].description.lower()
+    assert len(fees) == 1 and fees[0].amount == D("9000.00") and d2["recruiter"]["name"] in fees[0].description
     d3 = client.delete(f"{C}/{cid}/recruiter", headers=rich).json()                                   # dispensa sem multa
     assert d3["recruiter"]["status"] == "ENDED" and D(d3["monthly_obligations"]) == D(d0["monthly_obligations"])
     assert D(d3["company"]["cash"]) == D(detail(client, rich, cid)["company"]["cash"])
@@ -149,7 +146,7 @@ def test_hire_switch_dismiss_recruiter_and_monthly_fee(client, rich, db):
     db.expire_all()
     assert len(rec_fees()) == 1                                                                       # não cobra mais
     assert post(client, rich, cid, "hire-mandatory").status_code == 409
-    d4 = client.post(f"{C}/{cid}/recruiter", headers=rich, json={"tier": "ELITE", "idempotency_key": key()}).json()   # recontratar
+    d4 = hire_staff(client, rich, cid, "RECRUITER", "HIGH")                                           # recontratar
     assert d4["recruiter"]["status"] == "ACTIVE" and d4["recruiter"]["tier"] == "ELITE"
 
 
@@ -526,7 +523,7 @@ def test_budget_shows_planned_spend_versus_limits(client, rich):
 
 def test_briefing_saved_without_any_supplier_field(client, rich):
     cid = new_company(client, rich)
-    client.post(f"{C}/{cid}/recruiter", headers=rich, json={"tier": "BASIC", "idempotency_key": key()})
+    hire_staff(client, rich, cid, "RECRUITER", "LOW")
     r = client.put(f"{C}/{cid}/recruiter/settings", headers=rich, json={"max_salary": "9000"})                    # nenhum campo de fornecedor
     assert r.status_code == 200, r.text
     s = r.json()["recruiter"]["settings"]

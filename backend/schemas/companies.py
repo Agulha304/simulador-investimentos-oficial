@@ -91,8 +91,10 @@ class RecruiterHireIn(BaseModel):
     idempotency_key: str = Field(min_length=8, max_length=100)
 
 
-class AideHireIn(BaseModel):
-    level: str = Field(min_length=1, max_length=6)                # LOW | MID | HIGH (validado no serviço: 400)
+class StaffHireIn(BaseModel):
+    """Proposta a um candidato a marketeiro/gerente/CEO/contratador: só o id do candidato (a pretensão é recalculada no servidor)."""
+    candidate_id: str = Field(min_length=3, max_length=80)
+    salary: Decimal = Pos
 
 
 class AideBriefingIn(BaseModel):
@@ -798,6 +800,8 @@ class RecruiterTierOut(BaseModel):
 
 
 class RecruiterOut(BaseModel):
+    name: str | None = None            # pessoa contratada (nulo em contratos antigos por nível)
+    experience_years: int | None = None
     tier: str
     tier_label: str
     status: str                        # ACTIVE | ENDED

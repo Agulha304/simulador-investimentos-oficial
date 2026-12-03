@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, type CoRecruiterReport, type CoRecruiterSettings, type CoRecruiterTier, type CoSchedule, type CoSupplierContract, type CoRegimePolicy, type CompanyDetail } from "../services/api";
+import { api, type CoRecruiterReport, type CoRecruiterSettings, type CoSchedule, type CoSupplierContract, type CoRegimePolicy, type CompanyDetail } from "../services/api";
 import { REGIME_POLICY_LABEL, fmtBRL, parseMoneyInput } from "../lib/format";
 import { Panel, lawsuitHistoryLabel } from "./CompanyModals";
+import { HireStaff } from "./CompanyStaff";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Erro inesperado");
 const SCHEDULE_HOURS: Record<CoSchedule, number> = { "6x1": 44, "5x2": 40, "12x36": 36, "4x3": 40 };
@@ -26,14 +27,13 @@ export function RecruiterCard({ d, act, onReport, onTeam }: {
   const missing = d.compliance?.missing_labels ?? [];
   const noContract = (d.supply?.checklist ?? []).filter((x) => !x.present).map((x) => x.label);
   const id = d.company.id;
+  const [swap, setSwap] = useState(false);
   return (
     <section className="card stack" aria-label="Contratador (headhunter)">
       <div className="row">
-        <h2>Contratador (headhunter)</h2>
+        <h2>Contratador (headhunter){r?.name ? ` — ${r.name}` : ""}</h2>
         {r && <span className="row-gap">
-          <label style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>Trocar nível
-            <select value={r.tier} aria-label="Trocar nível do contratador" onChange={(e) => void act(() => api.coRecruiterHire(id, e.target.value as CoRecruiterTier), "Nível do contratador alterado.")}>
-              {tiers.map((t) => <option key={t.tier} value={t.tier}>{t.label} — {fmtBRL(t.monthly_fee)}/mês</option>)}</select></label>
+          <button type="button" className="btn small ghost" onClick={() => setSwap((s) => !s)}>{swap ? "Fechar troca" : "Trocar de contratador"}</button>
           <button type="button" className="btn small ghost" onClick={() => window.confirm("Dispensar o contratador? Sem multa; a taxa mensal deixa de ser cobrada.") && void act(() => api.coRecruiterDismiss(id), "Contratador dispensado.")}>Dispensar</button>
         </span>}
       </div>
@@ -46,18 +46,19 @@ export function RecruiterCard({ d, act, onReport, onTeam }: {
           </p>
           <div className="goods-grid">{tiers.map((t) => (
             <div key={t.tier} className="card good-card"><b>{t.label}</b>
-              <span className="num">{fmtBRL(t.monthly_fee)}/mês</span>
-              <span className="muted small">comissão de {t.commission_pct}% do salário por contratação · avalia {t.pool} candidatos por vaga e {t.offers} fornecedores por categoria (acha {t.find_chance_pct}% deles) · desconto de negociação {String(t.discount_pct).replace(".", ",")}% · sucesso {t.success_pct}%</span>
-              <button type="button" className="btn small primary" onClick={() => void act(() => api.coRecruiterHire(id, t.tier), `Contratador ${t.label} contratado: configure o briefing abaixo.`)}>Contratar contratador</button></div>
+              <span className="muted small">comissão de {t.commission_pct}% do salário por contratação · avalia {t.pool} candidatos por vaga e {t.offers} fornecedores por categoria (acha {t.find_chance_pct}% deles) · desconto de negociação {String(t.discount_pct).replace(".", ",")}% · sucesso {t.success_pct}%</span></div>
           ))}</div>
+          <p className="muted small" style={{ margin: 0 }}>Escolha a pessoa e negocie o salário: contratadores mais proficientes (nível Elite) pedem mais e negociam melhor.</p>
+          <HireStaff d={d} kind="RECRUITER" onDone={(next, m) => void act(async () => next, m)} />
         </>
       )}
       {r && (
         <>
           <p className="muted small" style={{ margin: 0 }}>
-            Nível <b>{r.tier_label}</b> · taxa mensal <b>{fmtBRL(r.monthly_fee)}</b> (no fechamento do mês, entra nos custos fixos) · comissão {r.commission_pct}% do salário por contratação · avalia {r.pool} candidatos por vaga e {r.offers} fornecedores por categoria · desconto de negociação {String(r.discount_pct).replace(".", ",")}% · sucesso {r.success_pct}%.
+            {r.name ? <><b>{r.name}</b>{r.experience_years != null ? ` · ${r.experience_years} ano(s) de experiência` : ""} · </> : null}Nível <b>{r.tier_label}</b> · {r.name ? "salário" : "taxa"} mensal <b>{fmtBRL(r.monthly_fee)}</b> (no fechamento do mês, entra nos custos fixos) · comissão {r.commission_pct}% do salário por contratação · avalia {r.pool} candidatos por vaga e {r.offers} fornecedores por categoria · desconto de negociação {String(r.discount_pct).replace(".", ",")}% · sucesso {r.success_pct}%.
           </p>
-          <BriefingForm d={d} s={r.settings} onSave={(b) => act(() => api.coRecruiterSettings(id, b), "Briefing do contratador salvo.")} />
+          {swap && <HireStaff d={d} kind="RECRUITER" onDone={(next, m) => { setSwap(false); void act(async () => next, m); }} />}
+          <BriefingForm d={d} s={r.settings} onSave={async (b) => { const next = await api.coRecruiterSettings(id, b); await act(async () => next, "Briefing do contratador salvo."); }} />
           {(r.proposals ?? []).length > 0 && (
             <div className="notice">
               <b>Propostas aguardando sua aprovação</b>
@@ -100,20 +101,26 @@ function BriefingForm({ d, s, onSave }: { d: CompanyDetail; s: CoRecruiterSettin
   const noSupLimits = !total && !rel && !lead && !vol && Object.values(ov).every((v) => !v.spend && !v.rel && !v.lead && !v.vol);
   const clearAllSup = () => { setTotal(""); setRel(""); setLead(""); setVol(""); setOv({}); };
   const setO = (k: string, f: "spend" | "rel" | "lead" | "vol", v: string) => setOv((p) => ({ ...p, [k]: { ...(p[k] ?? { spend: "", rel: "", lead: "", vol: "" }), [f]: v } }));
-  function submit(e: FormEvent) {
+  const [saved, setSaved] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
+  async function submit(e: FormEvent) {
     e.preventDefault();
+    setSaved(false); setSaveErr(null);
     const overrides: CoRecruiterSettings["supplier_overrides"] = {};
     for (const [k, v] of Object.entries(ov)) {
       const o = { max_spend: optLimit(v.spend), min_reliability: optLimitPct(v.rel), max_lead_days: optLimitInt(v.lead), volume_cap: optLimit(v.vol) };
       if (Object.values(o).some((x) => x !== null)) overrides[k] = o;           // linha toda vazia = sem override
     }
-    void onSave({
-      max_salary: optMoney(maxSalary), schedule, hours_week: Number(hours) || SCHEDULE_HOURS[schedule], regime_policy: policy, max_monthly_payroll: optMoney(payroll),
-      supplier_max_total_spend: optLimit(total), supplier_min_reliability: optLimitPct(rel), supplier_max_lead_days: optLimitInt(lead), supplier_volume_cap: optLimit(vol), supplier_overrides: overrides,
-    });
+    try {
+      await onSave({
+        max_salary: optMoney(maxSalary), schedule, hours_week: Number(hours) || SCHEDULE_HOURS[schedule], regime_policy: policy, max_monthly_payroll: optMoney(payroll),
+        supplier_max_total_spend: optLimit(total), supplier_min_reliability: optLimitPct(rel), supplier_max_lead_days: optLimitInt(lead), supplier_volume_cap: optLimit(vol), supplier_overrides: overrides,
+      });
+      setSaved(true);
+    } catch (err) { setSaveErr(errMsg(err)); }
   }
   return (
-    <form className="stack" onSubmit={submit} aria-label="Briefing do contratador">
+    <form className="stack" onSubmit={(e) => void submit(e)} onChange={() => setSaved(false)} aria-label="Briefing do contratador">
       <h3 style={{ margin: 0 }}>Briefing</h3>
       <div className="row-gap" style={{ maxWidth: "none", flexWrap: "wrap" }}>
         <label>Salário máximo por funcionário (R$)<input inputMode="decimal" value={maxSalary} onChange={(e) => setMaxSalary(e.target.value)} placeholder="obrigatório para contratar" /></label>
@@ -157,7 +164,8 @@ function BriefingForm({ d, s, onSave }: { d: CompanyDetail; s: CoRecruiterSettin
           </table></div>
         </>
       )}
-      <div><button className="btn small primary">Salvar briefing</button></div>
+      <div className="row-gap"><button className="btn small primary">Salvar briefing</button>
+        {saved && <span className="tone-up small" role="status">✓ Briefing salvo.</span>}{saveErr && <span className="alert" role="alert">{saveErr}</span>}</div>
     </form>
   );
 }
@@ -168,6 +176,9 @@ export function TeamModal({ d, onClose, onReport }: { d: CompanyDetail; onClose:
   const [busy, setBusy] = useState(false);
   const total = Object.values(qty).reduce((a, b) => a + b, 0);
   const groups: [string, typeof d.roles][] = [["Cargos do negócio", d.roles.filter((x) => !x.generic)], ["Cargos gerais", d.roles.filter((x) => x.generic)]];
+  const mgmt: { key: string; label: string; busy: boolean }[] = [
+    { key: "AIDE:MARKETER", label: "Marketeiro", busy: !!d.aides?.marketer }, { key: "AIDE:MANAGER", label: "Gerente", busy: !!d.aides?.manager }, { key: "AIDE:CEO", label: "CEO", busy: !!d.aides?.ceo },
+  ];
   const cap = d.market ? Math.max(d.market.max_staff - d.market.staff_count, 0) : null;
   async function go() {
     setBusy(true);
@@ -189,6 +200,10 @@ export function TeamModal({ d, onClose, onReport }: { d: CompanyDetail; onClose:
                 <button type="button" className="btn small ghost" aria-label={`Mais ${x.label}`} onClick={() => setQty((q) => ({ ...q, [x.key]: Math.min((q[x.key] ?? 0) + 1, 20) }))}>+</button>
               </span></li>))}</ul>
         </div>))}
+      <div><b className="small">Gestão (1 por vez; precisa estar vago)</b>
+        <ul className="list-plain">{mgmt.map((x) => (
+          <li key={x.key}><span>{x.label}{x.busy && <span className="muted small"> · já contratado: dispense antes</span>}</span>
+            <label className="row-gap"><input type="checkbox" aria-label={`Pedir ${x.label}`} disabled={x.busy} checked={(qty[x.key] ?? 0) > 0} onChange={(e) => setQty((q) => ({ ...q, [x.key]: e.target.checked ? 1 : 0 }))} /> pedir</label></li>))}</ul></div>
       <button type="button" className="btn primary" disabled={busy || total === 0} onClick={() => void go()}>{busy ? "Procurando…" : `Pedir proposta de ${total} funcionário(s)`}</button>
     </Panel>
   );
@@ -208,11 +223,11 @@ export function ReportPanel({ r, onClose, onDecide }: { r: CoRecruiterReport; on
           <thead><tr><th>{pending ? "Proposto" : "Contratado"}</th><th>Regime</th><th className="r">Salário{pending ? " (negociado)" : ""}</th><th>Jornada · escala</th><th className="r">Custo mensal</th><th className="r">Comissão</th><th>Histórico</th></tr></thead>
           <tbody>{r.hired.map((h, i) => (
             <tr key={i}><td><b>{h.name}</b><br /><span className="muted small">{h.role_label}</span></td>
-              <td><span className={`chip ${h.regime === "CLT" ? "up" : "down"}`}>{h.regime}</span><br /><span className="muted small">{h.why_regime}</span></td>
+              <td>{h.regime ? <><span className={`chip ${h.regime === "CLT" ? "up" : "down"}`}>{h.regime}</span><br /><span className="muted small">{h.why_regime}</span></> : <span className="muted small">gestão · {h.level}</span>}</td>
               <td className="r num">{fmtBRL(h.salary)}{h.asking_salary && Number(h.asking_salary) > Number(h.salary) && <><br /><span className="muted small">pedia {fmtBRL(h.asking_salary)}</span></>}
                 {h.wage_floor_applied && <><br /><span className="muted small">piso do salário mínimo</span></>}
-                {h.over_budget && <><br /><span className="tone-warn small">fora do briefing: {h.over_budget}</span></>}</td><td>{h.hours_week} h · {h.schedule}</td><td className="r num">{fmtBRL(h.monthly_cost)}</td><td className="r num">{fmtBRL(h.commission)}</td>
-              <td>{lawsuitHistoryLabel(h.lawsuit_history)}</td></tr>))}</tbody>
+                {h.over_budget && <><br /><span className="tone-warn small">fora do briefing: {h.over_budget}</span></>}</td><td>{h.aide ? "—" : `${h.hours_week} h · ${h.schedule}`}</td><td className="r num">{fmtBRL(h.monthly_cost)}</td><td className="r num">{fmtBRL(h.commission)}</td>
+              <td>{h.aide ? "—" : lawsuitHistoryLabel(h.lawsuit_history)}</td></tr>))}</tbody>
         </table></div>
       )}
       {r.contracted.length > 0 && (

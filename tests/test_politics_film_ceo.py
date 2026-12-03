@@ -13,7 +13,7 @@ from backend.services import company_aides as aides
 from backend.services import politics_rules as PR
 from backend.services import politics_service as pols
 from backend.services import university_rules as ur
-from tests.test_companies import C, close, create_ok, detail, key, rich  # noqa: F401
+from tests.test_companies import C, close, create_ok, detail, hire_staff, key, rich  # noqa: F401
 
 A = "/api/artist"
 POL = "/api/politics"
@@ -414,8 +414,7 @@ def test_ceo_hire_briefing_and_monthly_report(client, rich):
     cid = create_ok(client, rich, staff=False, extra="400000")["company"]["id"]
     d = detail(client, rich, cid)
     assert d["aide_options"]["ceo"] and d["aides"]["ceo"] is None
-    r = client.post(f"{C}/{cid}/aides/CEO", headers=rich, json={"level": "HIGH"})
-    assert r.status_code == 200 and r.json()["aides"]["ceo"]["level"] == "HIGH"
+    assert hire_staff(client, rich, cid, "CEO", "HIGH")["aides"]["ceo"]["level"] == "HIGH"
     r = client.put(f"{C}/{cid}/aides/CEO/briefing", headers=rich, json={"focus": "QUALITY", "monthly_budget": "3000"})
     assert r.status_code == 200 and r.json()["aides"]["ceo"]["focus"] == "QUALITY"
     assert client.put(f"{C}/{cid}/aides/CEO/briefing", headers=rich, json={"focus": "XX"}).status_code == 400

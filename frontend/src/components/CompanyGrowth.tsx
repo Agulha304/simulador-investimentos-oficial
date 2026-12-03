@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { api, type CoAide, type CoAideKind, type CoAideLevel, type CoTier, type CompanyDetail } from "../services/api";
+import { api, type CoAide, type CoAideKind, type CoTier, type CompanyDetail } from "../services/api";
+import { HireStaff } from "./CompanyStaff";
 import { fmtBRL, fmtMonth } from "../lib/format";
 
 type Act = (fn: () => Promise<CompanyDetail>, msg: string) => Promise<void>;
@@ -7,31 +8,36 @@ const TIER_LABEL: Record<CoTier, string> = { BARATO: "Barata", MEDIO: "Média", 
 
 export function AideBox({ d, kind, title, act, id }: { d: CompanyDetail; kind: CoAideKind; title: string; act: Act; id: number }) {
   const cur: CoAide | null = (kind === "MARKETER" ? d.aides?.marketer : kind === "CEO" ? d.aides?.ceo : d.aides?.manager) ?? null;
-  const opts = (kind === "MARKETER" ? d.aide_options?.marketer : kind === "CEO" ? d.aide_options?.ceo : d.aide_options?.manager) ?? [];
   const [focus, setFocus] = useState(cur?.settings.focus ?? "GROWTH");
   const [budget, setBudget] = useState(cur?.settings.monthly_budget ?? "0");
   const [rigor, setRigor] = useState(cur?.settings.rigor ?? 40);
+  const [swap, setSwap] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
+  const money = (v: string) => v.replace(/\./g, "").replace(",", ".");
+  /** Salva o briefing e mostra, aqui mesmo (a janela cobre o aviso da página), "Briefing salvo". */
+  async function save(body: { monthly_budget?: string; rigor?: number; focus?: string }) {
+    setSaved(false); setSaveErr(null);
+    try { const next = await api.coAideBriefing(id, kind, body); await act(async () => next, "Briefing salvo."); setSaved(true); }
+    catch (e) { setSaveErr(e instanceof Error ? e.message : "Erro inesperado"); }
+  }
+  const touch = () => setSaved(false);
+  const status = (<>{saved && <span className="tone-up small" role="status">✓ Briefing salvo.</span>}{saveErr && <span className="alert" role="alert">{saveErr}</span>}</>);
   return (
     <div className="card good-card stack">
-      <div className="row"><b>{title}</b>{cur && <span className="tag">{cur.label}</span>}</div>
-      {!cur && opts.map((o) => (
-        <div key={o.level} className="row">
-          <span>{o.label} <span className="muted small">· {fmtBRL(o.fee)}/mês</span></span>
-          <button type="button" className="btn small primary" onClick={() => void act(() => api.coAideHire(id, kind, o.level as CoAideLevel), `${title.slice(3)} contratado.`)}>Contratar</button>
-        </div>
-      ))}
+      <div className="row"><b>{title}{cur?.name ? ` — ${cur.name}` : ""}</b>{cur && <span className="tag">{cur.label}</span>}</div>
+      {!cur && <HireStaff d={d} kind={kind} onDone={(next, m) => void act(async () => next, m)} />}
       {cur && (
         <>
-          <span className="muted small">Taxa mensal {fmtBRL(cur.fee)} · cobrada no fechamento.</span>
-          <label className="muted small">Trocar nível
-            <select value={cur.level} onChange={(e) => void act(() => api.coAideHire(id, kind, e.target.value as CoAideLevel), "Nível alterado.")}>
-              {opts.map((o) => <option key={o.level} value={o.level}>{o.label} — {fmtBRL(o.fee)}/mês</option>)}</select></label>
+          <span className="muted small">{cur.name ? `${cur.name}${cur.experience_years != null ? ` · ${cur.experience_years} ano(s) de experiência` : ""} · salário mensal ` : "Taxa mensal "}{fmtBRL(cur.fee)} · cobrado no fechamento.</span>
+          <div><button type="button" className="link-btn" onClick={() => setSwap((s) => !s)}>{swap ? "fechar" : "Trocar por outro profissional"}</button></div>
+          {swap && <HireStaff d={d} kind={kind} onDone={(next, m) => { setSwap(false); void act(async () => next, m); }} />}
           {kind === "CEO" ? (
             <>
-              <label>Foco do CEO<select value={focus} onChange={(e) => setFocus(e.target.value)}>
+              <label>Foco do CEO<select value={focus} onChange={(e) => { setFocus(e.target.value); touch(); }}>
                 <option value="GROWTH">Crescimento (marca e relevância)</option><option value="SAVINGS">Economia (cortar custos)</option><option value="QUALITY">Qualidade e eficiência</option></select></label>
-              <label>Orçamento mensal de melhorias (R$)<input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} /></label>
-              <button type="button" className="btn small" onClick={() => void act(() => api.coAideBriefing(id, kind, { focus, monthly_budget: budget.replace(/\./g, "").replace(",", ".") }), "Briefing do CEO salvo.")}>Salvar briefing</button>
+              <label>Orçamento mensal de melhorias (R$)<input inputMode="decimal" value={budget} onChange={(e) => { setBudget(e.target.value); touch(); }} /></label>
+              <div className="row-gap"><button type="button" className="btn small" onClick={() => void save({ focus, monthly_budget: money(budget) })}>Salvar briefing</button>{status}</div>
               <b className="small">Relatórios mensais do CEO</b>
               {(cur.reports ?? []).length === 0 ? <span className="muted small">O primeiro relatório chega no fechamento do mês.</span> : (
                 <ul className="list-plain">{(cur.reports ?? []).map((r, i) => <li key={i}><span>{fmtMonth(r.month)} — {r.text}</span><span className={`chip ${r.ok ? "up" : "down"}`}>{r.ok ? "ok" : "falhou"}</span></li>)}</ul>)}
@@ -39,15 +45,15 @@ export function AideBox({ d, kind, title, act, id }: { d: CompanyDetail; kind: C
           ) : kind === "MARKETER" ? (
             <>
               <label>Orçamento mensal de marketing (R$)
-                <input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} /></label>
-              <button type="button" className="btn small" onClick={() => void act(() => api.coAideBriefing(id, kind, { monthly_budget: budget.replace(/\./g, "").replace(",", ".") }), "Briefing do marketeiro salvo.")}>Salvar briefing</button>
+                <input inputMode="decimal" value={budget} onChange={(e) => { setBudget(e.target.value); touch(); }} /></label>
+              <div className="row-gap"><button type="button" className="btn small" onClick={() => void save({ monthly_budget: money(budget) })}>Salvar briefing</button>{status}</div>
             </>
           ) : (
             <>
               <label>Rigidez: {rigor}/100 {rigor >= 70 ? "(alta: risco de demissões)" : rigor <= 30 ? "(branda)" : ""}
-                <input type="range" min={0} max={100} value={rigor} onChange={(e) => setRigor(Number(e.target.value))} /></label>
+                <input type="range" min={0} max={100} value={rigor} onChange={(e) => { setRigor(Number(e.target.value)); touch(); }} /></label>
               <span className="muted small">Produtividade +{cur.productivity_pct ?? 0}% · chance mensal de cada funcionário pedir demissão {cur.quit_chance_pct ?? 0}%.</span>
-              <button type="button" className="btn small" onClick={() => void act(() => api.coAideBriefing(id, kind, { rigor }), "Briefing do gerente salvo.")}>Salvar briefing</button>
+              <div className="row-gap"><button type="button" className="btn small" onClick={() => void save({ rigor })}>Salvar briefing</button>{status}</div>
             </>
           )}
           <button type="button" className="btn small ghost" onClick={() => window.confirm("Dispensar? Sem multa.") && void act(() => api.coAideDismiss(id, kind), "Dispensado.")}>Dispensar</button>

@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.core.money import quantize_money
-from backend.models import AcquisitionDeal, Company, CompanyEventType, CompanySegment, CompanySize, CompanyUnit, EmployeeRegime, FlowKind, SimMonth
+from backend.models import AcquisitionDeal, Company, CompanyEventType, CompanySegment, CompanyStatus, CompanySize, CompanyUnit, EmployeeRegime, FlowKind, SimMonth
 from backend.services import company_rules as rules
 from backend.services import company_team as team
 from backend.services import country_rules as cr
@@ -55,8 +55,17 @@ def make_target(seed: int, ref: date, i: int, db: Session | None = None, user_id
     codes = [c for c in cr.COUNTRIES if c != "BR"]
     country = "BR" if _h(seed, key, "ctry") < 0.65 else codes[int(_h(seed, key, "ctry2") * len(codes))]
     cc = cr.get(country)
-    channel = rules.CompanyChannel.ONLINE if not seg.locations else rules.CompanyChannel.PHYSICAL
     rel = round(8 + 77 * _h(seed, key, "rel") ** 1.2, 1)
+    name = f"{PREFIX[int(_h(seed, key, 'name') * len(PREFIX))]} {seg.label}"
+    return _valuate(seed, key, seg_key, size, country, rel, int(45 + 40 * _h(seed, key, "rep")), None, name, ref, db, user_id)
+
+
+def _valuate(seed: int, key: str, seg_key, size, country: str, rel: float, rep: int, employees: int | None, name: str, ref: date,
+             db: Session | None, user_id: int | None) -> dict:
+    """Ficha completa (receita, lucro, patrimônio, avaliação, preço pedido e mínimo) de uma empresa à venda: sorteada ou real."""
+    seg = rules.SEGMENTS[seg_key]
+    cc = cr.get(country)
+    channel = rules.CompanyChannel.ONLINE if not seg.locations else rules.CompanyChannel.PHYSICAL
     loc = seg.default_location
     try:
         units = rules.expected_units(seg, loc, size) * rules.relevance_factor(rel) * rules.MARKET_DIFFICULTY * cc.market
@@ -78,10 +87,11 @@ def make_target(seed: int, ref: date, i: int, db: Session | None = None, user_id
     ask = round(fair * (1.15 + 0.25 * _h(seed, key, "greed")), -3)
     reserve = round(fair * (0.82 + 0.18 * _h(seed, key, "firm")), -2)
     staff = {"SMALL": (3, 8), "MEDIUM": (12, 30), "LARGE": (40, 90)}[size.value]
-    employees = staff[0] + int((staff[1] - staff[0]) * _h(seed, key, "emp"))
-    return {"key": key, "name": f"{PREFIX[int(_h(seed, key, 'name') * len(PREFIX))]} {seg.label}", "segment": seg_key.value, "segment_label": seg.label,
+    if employees is None:
+        employees = staff[0] + int((staff[1] - staff[0]) * _h(seed, key, "emp"))
+    return {"key": key, "name": name, "segment": seg_key.value, "segment_label": seg.label,
             "size": size.value, "size_label": rules.SIZES[size].label, "country": country, "country_name": cc.name, "flag": cc.flag, "currency": cc.currency,
-            "relevance": rel, "reputation": int(45 + 40 * _h(seed, key, "rep")), "employees": employees, "monthly_revenue": round(revenue, 2),
+            "relevance": rel, "reputation": rep, "employees": employees, "monthly_revenue": round(revenue, 2),
             "annual_profit": round(annual_profit, 2), "margin_pct": round(margin * 100, 1), "assets": round(assets, 2), "valuation": fair,
             "ask": ask, "months_for_sale": 1 + int(3 * _h(seed, key, "age")), "_reserve": reserve}
 
@@ -90,9 +100,61 @@ def public(target: dict) -> dict:
     return {k: v for k, v in target.items() if not k.startswith("_")}
 
 
+COMPETITOR_WINDOW_MONTHS = 24
+
+
+def competitor_targets(db: Session, user_id: int, ref: date) -> list[dict]:
+    """Concorrentes que surgiram perto das empresas do jogador (evento "Concorrente entra no mercado"): eles EXISTEM, então também estão à venda."""
+    from backend.models import WorldEvent
+    seed = _seed(db, user_id)
+    out = []
+    for ev in db.scalars(select(WorldEvent).where(WorldEvent.user_id == user_id, WorldEvent.key == "concorrente", WorldEvent.start_month <= ref,
+                                                  WorldEvent.start_month > shift_month(ref, -COMPETITOR_WINDOW_MONTHS)).order_by(WorldEvent.id)):
+        mine = db.get(Company, ev.company_id) if ev.company_id else None
+        if mine is None or not ev.sector:
+            continue
+        key = f"CMP{ev.id}"
+        seg_key = CompanySegment(ev.sector)
+        seg = rules.SEGMENTS[seg_key]
+        size = CompanySize.SMALL if _h(seed, key, "size") < 0.7 else CompanySize.MEDIUM
+        rel = round(8 + 45 * _h(seed, key, "rel") ** 1.2, 1)
+        name = f"{PREFIX[int(_h(seed, key, 'name') * len(PREFIX))]} {seg.label}"
+        t = _valuate(seed, key, seg_key, size, mine.country, rel, int(45 + 40 * _h(seed, key, "rep")), None, name, ref, db, user_id)
+        t.update({"origin": "COMPETITOR", "origin_label": f"Concorrente da sua empresa {mine.name}"})
+        out.append(t)
+    return out
+
+
+def peer_targets(db: Session, user_id: int, ref: date) -> list[dict]:
+    """Empresas ATIVAS de outros jogadores da partida multiplayer: também estão à venda (nunca as suas, nem as de outra partida da sua conta)."""
+    from backend.models import Employee, EmployeeStatus, Game
+    from backend.services import multiplayer as mp
+    seed = _seed(db, user_id)
+    me = db.scalar(select(Game.account_id).where(Game.world_user_id == user_id))
+    out, seen = [], set()
+    for _m, mem in mp.peer_worlds(db, user_id):
+        w = mp._world_of(db, mem)
+        if w in seen or w == user_id or (me is not None and db.scalar(select(Game.account_id).where(Game.world_user_id == w)) == me):
+            continue
+        seen.add(w)
+        owner = mp._owner_name(db, w)
+        for c in db.scalars(select(Company).where(Company.user_id == w, Company.status == "ACTIVE").order_by(Company.id)):
+            n = int(db.scalar(select(func.count()).select_from(Employee).where(Employee.company_id == c.id, Employee.status == EmployeeStatus.ACTIVE)) or 0)
+            t = _valuate(seed, f"PLY{c.id}", c.segment, c.size, c.country, float(c.relevance), int(c.reputation), n, c.name, ref, db, user_id)
+            t.update({"origin": "PLAYER", "origin_label": f"Empresa de {owner}", "owner": owner, "_seller_company_id": c.id})
+            out.append(t)
+    return out
+
+
 def listings(db: Session, user_id: int, ref: date) -> list[dict]:
     seed = _seed(db, user_id)
-    return [make_target(seed, ref, i, db, user_id) for i in range(LISTINGS)]
+    base = [make_target(seed, ref, i, db, user_id) for i in range(LISTINGS)]
+    extra = competitor_targets(db, user_id, ref) + peer_targets(db, user_id, ref)
+    if extra:                                               # concorrentes e empresas de jogadores ficam até serem comprados ou a conversa acabar
+        closed = set(db.scalars(select(AcquisitionDeal.target_key).where(AcquisitionDeal.user_id == user_id, AcquisitionDeal.status != "OPEN",
+                                                                         AcquisitionDeal.target_key.in_([t["key"] for t in extra]))))
+        extra = [t for t in extra if t["key"] not in closed]
+    return base + extra
 
 
 # ------------------------------------------------------------------ negociação (pura)
@@ -167,6 +229,11 @@ def negotiate(db: Session, user_id: int, month: SimMonth, target_key: str, offer
     if deal.status != "OPEN":
         raise ConflictError("essa negociação já foi encerrada")
     t = deal.target
+    if t.get("_seller_company_id"):
+        seller = db.get(Company, int(t["_seller_company_id"]))
+        if seller is None or seller.status != "ACTIVE" or seller.user_id == user_id:
+            deal.status, deal.closed_month = "WALKED", ref
+            raise ConflictError("essa empresa não está mais à venda (foi vendida, fechada ou é sua)")
     buyer = None
     if mode == "MERGE":
         if buyer_company_id is None:
@@ -191,6 +258,8 @@ def negotiate(db: Session, user_id: int, month: SimMonth, target_key: str, offer
         entry["mode"] = mode
         deal.log = list(deal.log or []) + [entry]
         deal.buyer_company_id = buyer.id if buyer else None
+        if t.get("_seller_company_id"):
+            _settle_peer_sale(db, user_id, int(t["_seller_company_id"]), price, ref)
         out = _complete(db, user_id, month, t, price, mode, buyer, name)
         return {"status": "ACCEPTED", "message": f"{t['name']} aceitou {price}. {out['message']}", "price": str(price), **out}
     if res["status"] == "WALK":
@@ -244,6 +313,28 @@ def _complete(db: Session, user_id: int, month: SimMonth, t: dict, price: Decima
     hired = _staff_up(db, c, seg, ref)
     cs._event(db, c, ref, CompanyEventType.CREATED, f"Comprada de {t['name']} por {price}: relevância {c.relevance}, reputação {c.reputation} e {hired} contratado(s) herdado(s)", price)
     return {"message": f"Nova empresa '{c.name}' criada com a equipe da compra ({hired} pessoas).", "company_id": c.id}
+
+
+def _settle_peer_sale(db: Session, buyer_world: int, seller_company_id: int, price: Decimal, ref: date) -> None:
+    """Venda de uma empresa de OUTRO jogador: a empresa dele é encerrada (equipe desligada) e ele recebe o preço mais o caixa da empresa, na
+    parte que lhe cabe, no mês em que ele está."""
+    from backend.models import Employee, EmployeeStatus
+    from backend.services import company_service as cs
+    from backend.services import finance_ledger as fl
+    from backend.services import multiplayer as mp
+    seller = db.get(Company, seller_company_id)
+    cash = max(cs.cash(db, seller), ZERO)
+    seller.status = CompanyStatus.CLOSED
+    for e in db.scalars(select(Employee).where(Employee.company_id == seller.id, Employee.status == EmployeeStatus.ACTIVE)):
+        e.status, e.terminated_on = EmployeeStatus.TERMINATED, ref
+    share = seller.owner_share_pct / 100
+    proceeds = quantize_money((price + cash) * share)
+    their_month = mp._open_month_of(db, seller.user_id) or ref
+    buyer_name = mp._owner_name(db, buyer_world)
+    cs._event(db, seller, their_month, CompanyEventType.FIRE, f"Empresa vendida a {buyer_name} por {price}; você recebeu {proceeds} (preço e caixa, na sua parte)", price)
+    if proceeds > 0:
+        fl.post_entry(db, seller.user_id, kind=FlowKind.INCOME, amount=proceeds, description=f"Venda da empresa {seller.name} a {buyer_name}",
+                      ref_month=their_month, entry_date=their_month, idempotency_key=f"acq-sell:{seller.id}", capital=True)
 
 
 def _staff_up(db: Session, c: Company, seg: rules.Segment, ref: date) -> int:
