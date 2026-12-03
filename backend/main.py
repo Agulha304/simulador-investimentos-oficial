@@ -137,7 +137,7 @@ if (_FRONT / "index.html").is_file():
             raise HTTPException(404, "Não encontrado")
         f = (_FRONT / full_path).resolve()
         if full_path and f.is_file() and _FRONT.resolve() in f.parents:
-            return FileResponse(f, headers={"Cache-Control": "public, max-age=3600"})
+            return FileResponse(f, headers={"Cache-Control": "no-cache" if full_path == "sw.js" else "public, max-age=3600"})   # o service worker nunca fica em cache
         return FileResponse(_FRONT / "index.html", headers={"Cache-Control": "no-cache"})   # sempre revalida (ETag): pega o deploy novo
 
 app.add_middleware(ServerTimingMiddleware)
