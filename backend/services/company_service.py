@@ -26,6 +26,7 @@ from backend.models import (
 from backend.services import company_aides as aides
 from backend.services import company_time
 from backend.services import country_rules as cr
+from backend.services import minimum_wage as mw
 from backend.services import world_service as ws
 from backend.services import company_world as cw
 from backend.services import company_recruiter as recruiter
@@ -514,6 +515,19 @@ class HireResult:
         return self.status == "ACCEPTED"
 
 
+def _check_minimum_wage(db: Session, user_id: int, country: str, ref: date, salary: Decimal, hours_week: int, confirm_risk: bool) -> str:
+    """Ninguém é contratado por menos que o salário mínimo do país (proporcional à jornada), a menos que o dono confirme o risco: nesse
+    caso a pessoa tem grande chance de processar a empresa. Devolve o aviso (vazio se o salário cumpre o mínimo)."""
+    floor = mw.floor_for(db, user_id, country, ref, hours_week)
+    if salary >= floor:
+        return ""
+    msg = (f"Salário R$ {salary} abaixo do mínimo de {cr.get(country).name} (R$ {floor} para {hours_week} h/semana em {ref.year}). "
+           f"Contratar assim traz grande chance de processo trabalhista.")
+    if not confirm_risk:
+        raise ConflictError("SALÁRIO MÍNIMO: " + msg + " Confirme explicitamente para contratar assim mesmo.")
+    return "ATENÇÃO: " + msg
+
+
 def hire(db: Session, user_id: int, month: SimMonth, company_id: int, *, candidate_id: str, salary: Decimal, hours_week: int,
          schedule: WorkSchedule, regime: EmployeeRegime, confirm_risk: bool = False, idempotency_key: str,
          work_mode: str = "ONSITE", country: str | None = None) -> HireResult:
@@ -542,6 +556,7 @@ def hire(db: Session, user_id: int, month: SimMonth, company_id: int, *, candida
     hire_key = f"co:{c.id}:hire:{idempotency_key}"
     if _replayed(db, hire_key):
         return HireResult("ACCEPTED", f"{cand.name}: contratação já registrada.")
+    wage_warning = _check_minimum_wage(db, user_id, country, ref, salary, hours_week, confirm_risk)
     if cand.id in _blocked(db, c):
         return HireResult("REFUSED", f"{cand.name} não está mais disponível neste mês.")
     _check_staff_cap(db, c)
@@ -567,7 +582,9 @@ def hire(db: Session, user_id: int, month: SimMonth, company_id: int, *, candida
     _post(db, c, ref, kind=FlowKind.EXPENSE, amount=cost, desc=f"Custo de contratação: {role.label} ({cand.name})", line="HIRING", key=hire_key)
     _create_employee(db, c, cand, role, salary, hours_week, schedule, regime, ref, work_mode=work_mode, country=country)
     _block(db, c, cand, ref, "HIRED")
-    return HireResult("ACCEPTED", offer.message)
+    if wage_warning:
+        _event(db, c, ref, CompanyEventType.HIRE, wage_warning, salary)
+    return HireResult("ACCEPTED", offer.message + (" " + wage_warning if wage_warning else ""))
 
 
 FRIEND_STAGES = ("FRIEND", "FAMILY", "DATING", "COHABITING", "MARRIED")
@@ -598,6 +615,7 @@ def hire_friend(db: Session, user_id: int, month: SimMonth, company_id: int, *, 
     hire_key = f"co:{c.id}:hirefriend:{idempotency_key}"
     if _replayed(db, hire_key):
         return HireResult("ACCEPTED", f"{per.name}: contratação já registrada.")
+    wage_warning = _check_minimum_wage(db, user_id, c.country, ref, salary, hours_week, confirm_risk)
     _check_staff_cap(db, c)
     company_time.spend(db, user_id, c, "hire_friend", f"Empresa: conversar com {per.name}")
     if rel.affinity < FRIEND_MIN_AFFINITY:
@@ -618,7 +636,9 @@ def hire_friend(db: Session, user_id: int, month: SimMonth, company_id: int, *, 
     e = _create_employee(db, c, cand, role, salary, hours_week, schedule, regime, ref, via=" (amigo)")
     e.person_id = per.id
     rel.affinity = min(100, rel.affinity + 3)
-    return HireResult("ACCEPTED", f"{per.name} aceitou trabalhar com você.")
+    if wage_warning:
+        _event(db, c, ref, CompanyEventType.HIRE, wage_warning, salary)
+    return HireResult("ACCEPTED", f"{per.name} aceitou trabalhar com você." + (" " + wage_warning if wage_warning else ""))
 
 
 def _create_employee(db: Session, c: Company, cand: team.Candidate, role: rules.Role, salary: Decimal, hours_week: int,
@@ -661,6 +681,8 @@ def fire(db: Session, user_id: int, month: SimMonth, company_id: int, employee_i
            f"Desligado: {e.name or e.role} ({e.regime.value}), rescisão {severance}" if severance > 0
            else f"Desligado: {e.name or e.role} ({e.regime.value}), sem rescisão", severance)
     p = team.lawsuit_probability(e.regime, e.hours_week, e.schedule, tenure, e.lawsuit_history)
+    if e.salary < mw.floor_for(db, user_id, e.country or c.country, ref, e.hours_week):         # recebia menos que o mínimo: processa muito mais
+        p = round(min(mw.SUE_FIRE_CAP, max(p * mw.SUE_MULT, 0.5)), 4)
     if hash01(_seed(db, user_id), "lawsuit", c.id, e.id, f"{ref:%Y-%m}") < p:
         who = e.name or e.role
         ev = economy_service.spawn_company_event(

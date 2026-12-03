@@ -13,12 +13,14 @@ from sqlalchemy.orm import Session
 
 from backend.core.money import quantize_money
 from backend.models import (
-    Company, CompanyEventType, CompanyRecruiter, CompanyRecruiterRun, EmployeeRegime, FlowKind, SimMonth,
+    Company, CompanyEventType, CompanyRecruiter, CompanyRecruiterRun, EmployeeRegime, FlowKind, SimMonth, WorkSchedule,
 )
 from backend.services import company_recruiter as rec
+from backend.services import company_team as team
 from backend.services import company_rules as rules
 from backend.services import company_service as cs
 from backend.services import company_supply as supply
+from backend.services import minimum_wage as mw
 from backend.services.budget_service import require_open
 from backend.services.finance_ledger import ConflictError, FinanceError, NotFoundError
 
@@ -140,8 +142,11 @@ def _save(db: Session, c: Company, key: str, kind: str, ref: date, report: dict)
 class _Run:
     """Estado de UMA operação de contratação: o que já foi contratado e o que já se somou à folha."""
 
-    def __init__(self, db: Session, c: Company, row: CompanyRecruiter, cfg: rec.Settings, ref: date, key: str, seed: int, check_runway: bool):
+    def __init__(self, db: Session, c: Company, row: CompanyRecruiter, cfg: rec.Settings, ref: date, key: str, seed: int, check_runway: bool,
+                 propose: bool = False):
         self.db, self.c, self.row, self.cfg, self.ref, self.key, self.seed, self.check_runway = db, c, row, cfg, ref, key, seed, check_runway
+        self.propose = propose                  # True: só MONTA a proposta (não contrata, não cobra); o dono aprova depois
+        self.wage_floor = mw.monthly_brl(db, c.user_id, c.country, ref)
         self.seg = rules.SEGMENTS[c.segment]
         self.hired: list[dict] = []
         self.skipped: list[dict] = []
@@ -155,7 +160,7 @@ class _Run:
 
     def staff_full(self) -> str | None:
         cap = rules.max_staff(self.c.size, self.c.units)
-        n = len(cs._employees(self.db, self.c))
+        n = len(cs._employees(self.db, self.c)) + (len(self.hired) if self.propose else 0)
         return (f"teto de funcionários atingido: o porte {rules.SIZES[self.c.size].label} comporta {cap} pessoa(s) ({n} contratadas)"
                 if n >= cap else None)
 
@@ -180,11 +185,25 @@ class _Run:
         self.used.add(plan.key)
         self.cost += plan.monthly_cost
         self.commission += commission
-        self.hired.append({
+        self.hired.append(self._item(plan, role, commission))
+        return None
+
+    def _item(self, plan: rec.Plan, role: rules.Role, commission: Decimal) -> dict:
+        return {
             "name": plan.person.name, "role": role.key, "role_label": role.label, "regime": plan.person.regime.value,
             "level": plan.person.level.value, "salary": str(plan.salary), "hours_week": plan.hours_week, "schedule": plan.schedule.value,
             "monthly_cost": str(plan.monthly_cost), "commission": str(commission), "lawsuit_history": plan.person.lawsuit_history,
-            "why_regime": plan.why, "cost_benefit": round(plan.score * 1000, 3)})
+            "why_regime": plan.why, "cost_benefit": round(plan.score * 1000, 3), "asking_salary": str(plan.asking), "idx": plan.idx,
+            "over_budget": plan.over_budget, "wage_floor_applied": plan.wage_floor_applied,
+            "experience_years": plan.person.experience_years, "productivity": float(plan.person.productivity)}
+
+    def add_proposal(self, plan: rec.Plan, role: rules.Role) -> str | None:
+        """Modo proposta: registra quem seria contratado e por quanto, sem mexer em caixa nem em funcionários."""
+        commission = rec.commission(self.row.tier, plan.salary)
+        self.used.add(plan.key)
+        self.cost += plan.monthly_cost
+        self.commission += commission
+        self.hired.append(self._item(plan, role, commission))
         return None
 
     def fill(self, role: rules.Role, count: int, *, by_cost: bool, hours_options: list[int]) -> None:
@@ -197,7 +216,8 @@ class _Run:
                 reason = full
                 break
             plans, diag = rec.ranked_plans(self.seed, self.c.id, self.ref, role, self.row.tier, self.cfg, exclude=blocked | self.used,
-                                           hours_options=hours_options, cost_limit=self.payroll_room(), by_cost=by_cost)
+                                           hours_options=hours_options, cost_limit=self.payroll_room(), by_cost=by_cost,
+                                           wage_floor=self.wage_floor, relaxed=self.propose)
             if not plans:
                 reason = (diag or "nenhum candidato cabe no orçamento")
                 if self.cfg.max_monthly_payroll is not None and self.payroll_room() == 0:
@@ -205,7 +225,7 @@ class _Run:
                 break
             why = ""
             for p in plans:
-                why = self.try_plan(p, role) or ""
+                why = (self.add_proposal(p, role) if self.propose else self.try_plan(p, role)) or ""
                 if not why:
                     done += 1
                     break
@@ -281,6 +301,159 @@ def hire_team(db: Session, user_id: int, month: SimMonth, company_id: int, roles
     asked = sum(wanted.values())
     msg = f"O contratador contratou {len(run.hired)} de {asked} funcionário(s) pedido(s)."
     return _save(db, c, idempotency_key, "TEAM", ref, run.report("TEAM", msg))
+
+
+# ------------------------------------------------------------------ propostas (o contratador acha e negocia; o dono aprova ou não)
+
+def _save_proposal(db: Session, c: Company, key: str, ref: date, report: dict) -> dict:
+    report = {**report, "kind": "PROPOSAL", "status": "PENDING", "ref_month": ref.isoformat()}
+    run = CompanyRecruiterRun(company_id=c.id, idempotency_key=key, kind="PROPOSAL", ref_month=ref, report=report)
+    db.add(run)
+    db.flush()
+    run.report = {**report, "proposal_id": run.id}
+    db.flush()
+    return {**run.report, "replayed": False}
+
+
+def _proposal_message(run: _Run, asked: int, what: str) -> str:
+    over = sum(1 for h in run.hired if h["over_budget"])
+    msg = f"O contratador separou {len(run.hired)} de {asked} {what} para você aprovar"
+    if over:
+        msg += f" ({over} fora do briefing: pedem mais que o teto, mas foram as melhores opções que ele achou)"
+    return msg + "."
+
+
+def propose_mandatory(db: Session, user_id: int, month: SimMonth, company_id: int, idempotency_key: str) -> dict:
+    """Monta a proposta para os cargos obrigatórios que faltam. Nada é contratado nem cobrado até o dono aprovar."""
+    c, row, done = _prepare(db, user_id, month, company_id, idempotency_key, "PROPOSAL")
+    if done is not None:
+        return done
+    cfg = settings_of(c, row)
+    if cfg.max_salary is None:
+        raise FinanceError("Informe o salário máximo no briefing do contratador antes de pedir uma proposta.")
+    ref = month.ref_month
+    run = _Run(db, c, row, cfg, ref, idempotency_key, cs._seed(db, user_id), check_runway=False, propose=True)
+    active = {e.role for e in cs._employees(db, c) if rules.counts_as_filled(e.hours_week)}
+    missing = rules.missing_mandatory(c.channel, active)
+    hours = sorted({rules.MANDATORY_MIN_HOURS, cfg.hours_week})
+    for key in missing:
+        run.fill(run.seg.role_for(key, c.size), 1, by_cost=True, hours_options=hours)
+    msg = "Todos os cargos obrigatórios já estão preenchidos." if not missing else _proposal_message(run, len(missing), "cargo(s) obrigatório(s)")
+    rep = run.report("PROPOSAL", msg)
+    rep["proposal_for"] = "MANDATORY"
+    return _save_proposal(db, c, idempotency_key, ref, rep)
+
+
+def propose_team(db: Session, user_id: int, month: SimMonth, company_id: int, roles: list[dict], idempotency_key: str) -> dict:
+    """Monta a proposta de equipe: o contratador procura, negocia e mostra quem contrataria e por quanto. Se ninguém couber no briefing,
+    mostra a melhor opção mesmo assim (marcada como fora do briefing). Nada é contratado até o dono aprovar."""
+    c, row, done = _prepare(db, user_id, month, company_id, idempotency_key, "PROPOSAL")
+    if done is not None:
+        return done
+    cfg = settings_of(c, row)
+    if cfg.max_salary is None:
+        raise FinanceError("Informe o salário máximo no briefing do contratador antes de pedir uma proposta.")
+    seg = rules.SEGMENTS[c.segment]
+    wanted: dict[str, int] = {}
+    for r in roles:
+        try:
+            seg.role(r["role"])
+        except KeyError:
+            raise FinanceError(f"cargo inexistente neste segmento: {r['role']}") from None
+        if int(r["count"]) < 1:
+            raise FinanceError("a quantidade de cada cargo deve ser pelo menos 1")
+        wanted[r["role"]] = wanted.get(r["role"], 0) + int(r["count"])
+    if not wanted or sum(wanted.values()) > MAX_TEAM_REQUEST:
+        raise FinanceError(f"peça de 1 a {MAX_TEAM_REQUEST} funcionários no total")
+    ref = month.ref_month
+    run = _Run(db, c, row, cfg, ref, idempotency_key, cs._seed(db, user_id), check_runway=False, propose=True)
+    for key, n in wanted.items():
+        run.fill(seg.role_for(key, c.size), n, by_cost=False, hours_options=[cfg.hours_week])
+    rep = run.report("PROPOSAL", _proposal_message(run, sum(wanted.values()), "funcionário(s)"))
+    rep["proposal_for"] = "TEAM"
+    return _save_proposal(db, c, idempotency_key, ref, rep)
+
+
+def _proposal(db: Session, c: Company, proposal_id: int) -> CompanyRecruiterRun:
+    run = db.get(CompanyRecruiterRun, proposal_id)
+    if run is None or run.company_id != c.id or run.kind != "PROPOSAL":
+        raise NotFoundError("proposta não encontrada")
+    return run
+
+
+def approve_proposal(db: Session, user_id: int, month: SimMonth, company_id: int, proposal_id: int) -> dict:
+    """Aprova a proposta: contrata cada pessoa pelo salário negociado e cobra a comissão. Só vale no mês em que foi feita (as pessoas e os
+    salários mudam todo mês). Quem não puder ser contratado agora (caixa, teto de equipe, já contratado) volta no relatório com o motivo."""
+    require_open(month)
+    c = cs.get_company(db, user_id, company_id, lock=True)
+    cs._active(c)
+    row = _require_active(db, c)
+    run = _proposal(db, c, proposal_id)
+    rep = run.report
+    if rep.get("status") == "APPROVED":
+        return {**rep, "replayed": True}
+    if rep.get("status") != "PENDING":
+        raise ConflictError("esta proposta já foi recusada ou expirou: peça uma nova")
+    ref = month.ref_month
+    if run.ref_month != ref:
+        run.report = {**rep, "status": "EXPIRED"}
+        db.flush()
+        raise ConflictError("a proposta expirou (era de outro mês): peça uma nova ao contratador")
+    cfg = settings_of(c, row)
+    seed = cs._seed(db, user_id)
+    exe = _Run(db, c, row, cfg, ref, f"proposal-{run.id}", seed, check_runway=False)
+    seg = exe.seg
+    blocked = cs._blocked(db, c)
+    for it in rep.get("hired", []):
+        role = seg.role_for(it["role"], c.size)
+        idx = int(it.get("idx", -1))
+        base = team.build_candidate(seed, c.id, ref, role, EmployeeRegime.CLT, idx, "r") if idx >= 0 else None
+        if base is None or base.name != it["name"]:
+            exe.skipped.append({"role": it["role"], "role_label": it["role_label"], "requested": 1, "hired": 0, "missing": 1,
+                                "reason": f"não foi possível localizar {it['name']}"})
+            continue
+        if base.id in blocked or base.id in exe.used:
+            exe.skipped.append({"role": it["role"], "role_label": it["role_label"], "requested": 1, "hired": 0, "missing": 1,
+                                "reason": f"{it['name']} não está mais disponível"})
+            continue
+        full = exe.staff_full()
+        if full:
+            exe.skipped.append({"role": it["role"], "role_label": it["role_label"], "requested": 1, "hired": 0, "missing": 1, "reason": full})
+            continue
+        person = rec.as_regime(base, EmployeeRegime(it["regime"]))
+        plan = rec.Plan(person, D(it["salary"]), int(it["hours_week"]), WorkSchedule(it["schedule"]), D(it["monthly_cost"]),
+                        float(it.get("cost_benefit", 0)) / 1000, it.get("why_regime", ""), base.id, idx=idx, asking=D(it.get("asking_salary", "0")),
+                        over_budget=it.get("over_budget", ""))
+        why = exe.try_plan(plan, role)
+        if why:
+            exe.skipped.append({"role": it["role"], "role_label": it["role_label"], "requested": 1, "hired": 0, "missing": 1, "reason": why})
+    msg = f"Proposta aprovada: {len(exe.hired)} de {len(rep.get('hired', []))} contratado(s)."
+    final = exe.report("PROPOSAL", msg)
+    final.update({"status": "APPROVED", "proposal_id": run.id, "proposal_for": rep.get("proposal_for"), "ref_month": ref.isoformat()})
+    run.report = final
+    db.flush()
+    return {**final, "replayed": False}
+
+
+def reject_proposal(db: Session, user_id: int, month: SimMonth, company_id: int, proposal_id: int) -> dict:
+    require_open(month)
+    c = cs.get_company(db, user_id, company_id, lock=True)
+    cs._active(c)
+    run = _proposal(db, c, proposal_id)
+    rep = run.report
+    if rep.get("status") == "REJECTED":
+        return {**rep, "replayed": True}
+    if rep.get("status") != "PENDING":
+        raise ConflictError("esta proposta já foi aprovada ou expirou")
+    run.report = {**rep, "status": "REJECTED", "message": "Proposta recusada: nada foi contratado nem cobrado."}
+    db.flush()
+    return {**run.report, "replayed": False}
+
+
+def pending_proposals(db: Session, c: Company) -> list[dict]:
+    runs = db.scalars(select(CompanyRecruiterRun).where(CompanyRecruiterRun.company_id == c.id, CompanyRecruiterRun.kind == "PROPOSAL")
+                      .order_by(CompanyRecruiterRun.id.desc()).limit(10))
+    return [{**r.report, "proposal_id": r.id} for r in runs if r.report.get("status") == "PENDING"]
 
 
 # ------------------------------------------------------------------ fornecedores
@@ -367,7 +540,8 @@ def view(db: Session, c: Company) -> dict | None:
     t = rec.tier_of(row.tier)
     return {"tier": t.key, "tier_label": t.label, "status": row.status, "hired_month": row.hired_month, "ended_month": row.ended_month,
             "monthly_fee": rec.monthly_fee(t.key, c.size) if row.status == "ACTIVE" else ZERO, "commission_pct": float(t.commission) * 100,
-            "settings": rec.settings_to_json(settings_of(c, row)), **_quality(t)}
+            "settings": rec.settings_to_json(settings_of(c, row)), "proposals": pending_proposals(db, c) if row.status == "ACTIVE" else [],
+            **_quality(t)}
 
 
 def _quality(t: rec.Tier) -> dict:

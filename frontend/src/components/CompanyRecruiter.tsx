@@ -40,7 +40,7 @@ export function RecruiterCard({ d, act, onReport, onTeam }: {
       {!r && (
         <>
           <p className="muted small" style={{ margin: 0 }}>
-            <b>Opcional.</b> O contratador contrata por você: você dá o salário máximo e a escala; ele contrata sozinho os cargos obrigatórios, a equipe que você pedir (por cargo/área) e os
+            <b>Opcional.</b> O contratador procura e negocia por você: você dá o briefing (salário máximo, escala) e ele monta uma <b>proposta</b> com quem contrataria e por quanto, para os cargos obrigatórios e para a equipe que você pedir (por cargo/área); você só aprova ou recusa. Se ninguém couber no briefing, ele mostra a melhor opção mesmo assim, sinalizada. Ele nunca propõe menos que o salário mínimo do país. Fornecedores ele fecha direto: os
             fornecedores (se você quiser, respeitando limites opcionais de gasto, confiabilidade, prazo e volume; sem limites ele escolhe o melhor custo-benefício), ajustando salários e jornadas dentro do orçamento da empresa. Quanto melhor o nível, mais candidatos e
             fornecedores ele avalia e melhor o custo-benefício que consegue. Cobra uma taxa mensal (no fechamento) e uma comissão por contratação (no lugar do custo de recrutamento); pode ser dispensado a qualquer momento, sem multa.
           </p>
@@ -58,10 +58,17 @@ export function RecruiterCard({ d, act, onReport, onTeam }: {
             Nível <b>{r.tier_label}</b> · taxa mensal <b>{fmtBRL(r.monthly_fee)}</b> (no fechamento do mês, entra nos custos fixos) · comissão {r.commission_pct}% do salário por contratação · avalia {r.pool} candidatos por vaga e {r.offers} fornecedores por categoria · desconto de negociação {String(r.discount_pct).replace(".", ",")}% · sucesso {r.success_pct}%.
           </p>
           <BriefingForm d={d} s={r.settings} onSave={(b) => act(() => api.coRecruiterSettings(id, b), "Briefing do contratador salvo.")} />
+          {(r.proposals ?? []).length > 0 && (
+            <div className="notice">
+              <b>Propostas aguardando sua aprovação</b>
+              <ul className="list-plain">{(r.proposals ?? []).map((p) => (
+                <li key={p.proposal_id}><span>{p.message}</span>
+                  <button type="button" className="btn small primary" onClick={() => void onReport(async () => ({ ...p, company: d } as CoRecruiterReport))}>Ver e decidir</button></li>))}</ul>
+            </div>)}
           <div className="row-gap" style={{ flexWrap: "wrap" }}>
             <button type="button" className="btn small primary" disabled={missing.length === 0} title={missing.length ? `Faltam: ${missing.join(", ")}` : "Todos os cargos obrigatórios já estão preenchidos"}
-              onClick={() => void onReport(() => api.coRecruiterMandatory(id))}>Contratar cargos obrigatórios{missing.length ? ` (${missing.length})` : ""}</button>
-            <button type="button" className="btn small ghost" onClick={onTeam}>Contratar equipe…</button>
+              onClick={() => void onReport(() => api.coRecruiterMandatory(id))}>Pedir proposta: cargos obrigatórios{missing.length ? ` (${missing.length})` : ""}</button>
+            <button type="button" className="btn small ghost" onClick={onTeam}>Pedir proposta de equipe…</button>
             {d.supply?.required && <button type="button" className="btn small ghost" disabled={noContract.length === 0} title={noContract.length ? `Sem contrato: ${noContract.join(", ")}` : "Todas as categorias já têm contrato"}
               onClick={() => void onReport(() => api.coRecruiterSuppliers(id))}>Contratar fornecedores{noContract.length ? ` (${noContract.length})` : ""}</button>}
           </div>
@@ -168,9 +175,9 @@ export function TeamModal({ d, onClose, onReport }: { d: CompanyDetail; onClose:
     setBusy(false);
   }
   return (
-    <Panel title="Contratar equipe via contratador" onClose={onClose}>
+    <Panel title="Pedir proposta de equipe ao contratador" onClose={onClose}>
       <p className="muted small" style={{ margin: 0 }}>
-        Escolha quantos funcionários de cada área você quer. O contratador ranqueia por custo-benefício (produtividade ÷ custo mensal real) e contrata os melhores que cabem no salário máximo, no teto de funcionários{cap != null ? ` (cabem mais ${cap})` : ""}, no teto de folha extra e no caixa (a empresa precisa seguir com pelo menos 2 meses de folga).
+        Escolha quantos funcionários de cada área você quer. O contratador ranqueia por custo-benefício (produtividade ÷ custo mensal real), negocia o menor salário de cada um e mostra a proposta{cap != null ? ` (cabem mais ${cap} pessoas)` : ""}. Nada é contratado até você aprovar; se ninguém couber no briefing, ele mostra a melhor opção mesmo assim, sinalizada.
       </p>
       {groups.map(([title, roles]) => roles.length > 0 && (
         <div key={title}><b className="small">{title}</b>
@@ -182,23 +189,29 @@ export function TeamModal({ d, onClose, onReport }: { d: CompanyDetail; onClose:
                 <button type="button" className="btn small ghost" aria-label={`Mais ${x.label}`} onClick={() => setQty((q) => ({ ...q, [x.key]: Math.min((q[x.key] ?? 0) + 1, 20) }))}>+</button>
               </span></li>))}</ul>
         </div>))}
-      <button type="button" className="btn primary" disabled={busy || total === 0} onClick={() => void go()}>{busy ? "Contratando…" : `Contratar ${total} funcionário(s)`}</button>
+      <button type="button" className="btn primary" disabled={busy || total === 0} onClick={() => void go()}>{busy ? "Procurando…" : `Pedir proposta de ${total} funcionário(s)`}</button>
     </Panel>
   );
 }
 
 /** Relatório do resultado de uma operação do contratador: contratados, não contratados (com motivo) e custo total. */
-export function ReportPanel({ r, onClose }: { r: CoRecruiterReport; onClose: () => void }) {
+export function ReportPanel({ r, onClose, onDecide }: { r: CoRecruiterReport; onClose: () => void; onDecide?: (fn: () => Promise<CoRecruiterReport>) => Promise<void> }) {
+  const pending = r.kind === "PROPOSAL" && r.status === "PENDING" && r.proposal_id != null && onDecide != null;
+  const cid = r.company.company.id;
+  const over = r.hired.filter((h) => h.over_budget).length;
   return (
-    <Panel title="Resultado do contratador" onClose={onClose} wide>
+    <Panel title={pending ? "Proposta do contratador" : r.kind === "PROPOSAL" ? "Proposta do contratador (decidida)" : "Resultado do contratador"} onClose={onClose} wide>
       <div className={r.hired.length + r.contracted.length > 0 ? "ok" : "alert"}>{r.message}{r.replayed ? " (operação já registrada: nada foi cobrado de novo)" : ""}</div>
+      {pending && <p className="muted small" style={{ margin: 0 }}>Nada foi contratado nem cobrado ainda. O contratador já negociou o menor salário que cada pessoa aceita{over ? "; quem estiver marcado \"fora do briefing\" pede mais que o seu teto, mas foi a melhor opção que ele encontrou" : ""}. A comissão só é cobrada se você aprovar.</p>}
       {r.hired.length > 0 && (
         <div className="table-wrap"><table>
-          <thead><tr><th>Contratado</th><th>Regime</th><th className="r">Salário</th><th>Jornada · escala</th><th className="r">Custo mensal</th><th className="r">Comissão</th><th>Histórico</th></tr></thead>
+          <thead><tr><th>{pending ? "Proposto" : "Contratado"}</th><th>Regime</th><th className="r">Salário{pending ? " (negociado)" : ""}</th><th>Jornada · escala</th><th className="r">Custo mensal</th><th className="r">Comissão</th><th>Histórico</th></tr></thead>
           <tbody>{r.hired.map((h, i) => (
             <tr key={i}><td><b>{h.name}</b><br /><span className="muted small">{h.role_label}</span></td>
               <td><span className={`chip ${h.regime === "CLT" ? "up" : "down"}`}>{h.regime}</span><br /><span className="muted small">{h.why_regime}</span></td>
-              <td className="r num">{fmtBRL(h.salary)}</td><td>{h.hours_week} h · {h.schedule}</td><td className="r num">{fmtBRL(h.monthly_cost)}</td><td className="r num">{fmtBRL(h.commission)}</td>
+              <td className="r num">{fmtBRL(h.salary)}{h.asking_salary && Number(h.asking_salary) > Number(h.salary) && <><br /><span className="muted small">pedia {fmtBRL(h.asking_salary)}</span></>}
+                {h.wage_floor_applied && <><br /><span className="muted small">piso do salário mínimo</span></>}
+                {h.over_budget && <><br /><span className="tone-warn small">fora do briefing: {h.over_budget}</span></>}</td><td>{h.hours_week} h · {h.schedule}</td><td className="r num">{fmtBRL(h.monthly_cost)}</td><td className="r num">{fmtBRL(h.commission)}</td>
               <td>{lawsuitHistoryLabel(h.lawsuit_history)}</td></tr>))}</tbody>
         </table></div>
       )}
@@ -220,7 +233,13 @@ export function ReportPanel({ r, onClose }: { r: CoRecruiterReport; onClose: () 
         {r.hired.length > 0 && <>Custo mensal adicionado: <b>{fmtBRL(r.total_monthly_cost)}</b> · comissão total paga agora: <b>{fmtBRL(r.total_commission)}</b>. </>}
         {r.contracted.length > 0 && <>Gasto mensal previsto com os novos fornecedores: <b>{fmtBRL(r.total_expected_spend)}</b>.</>}
       </p>
-      <button type="button" className="btn ghost" onClick={onClose}>Fechar</button>
+      {pending ? (
+        <div className="row-gap">
+          <button type="button" className="btn primary" disabled={r.hired.length === 0} onClick={() => void onDecide!(() => api.coRecruiterApprove(cid, r.proposal_id!))}>Aprovar e contratar</button>
+          <button type="button" className="btn ghost" onClick={() => void onDecide!(() => api.coRecruiterReject(cid, r.proposal_id!))}>Recusar</button>
+          <button type="button" className="link-btn" onClick={onClose}>Decidir depois</button>
+        </div>
+      ) : <button type="button" className="btn ghost" onClick={onClose}>Fechar</button>}
     </Panel>
   );
 }

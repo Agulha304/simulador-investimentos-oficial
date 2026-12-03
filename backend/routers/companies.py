@@ -15,6 +15,7 @@ from backend.routers.budget import _run
 from backend.schemas import companies as s
 from backend.services import budget_service as bs
 from backend.services import company_time
+from backend.services import minimum_wage as mw
 from backend.services import partners
 from backend.services import company_expansion as xp
 from backend.services import company_acquisition as acq
@@ -246,6 +247,18 @@ def _segment_out(g: rules.Segment) -> s.SegmentOut:
         supply_categories=[_cat_out(x) for x in g.supply_categories],
         locations=[s.LocationOut(key=x.key, label=x.label, demand=x.demand, rent_factor=x.rent, land_price=x.land_price)
                    for x in g.locations])
+
+
+@router.get("/minimum-wage")
+def minimum_wage_info(user: CurrentUser, db: DbSession, country: str = "BR"):
+    """Salário mínimo mensal do país (jornada integral) no mês atual do jogo; muda a cada ano com a inflação simulada."""
+    def go():
+        month = bs.ensure_setup(db, user.id)
+        try:
+            return mw.info(db, user.id, country, month.ref_month)
+        except ValueError as e:
+            raise HTTPException(status_code=404, detail=str(e)) from None
+    return _run(db, go)
 
 
 @router.get("/catalog", response_model=s.CatalogOut)
@@ -513,6 +526,41 @@ def recruiter_hire_team(company_id: int, body: s.RecruiterTeamIn, user: CurrentU
         month = bs.ensure_setup(db, user.id)
         return _report(db, user.id, company_id, recsvc.hire_team(
             db, user.id, month, company_id, [r.model_dump() for r in body.roles], body.idempotency_key))
+    return _run(db, go)
+
+
+@router.post("/{company_id}/recruiter/propose-mandatory", response_model=s.RecruiterReportOut)
+def recruiter_propose_mandatory(company_id: int, body: s.RecruiterKeyIn, user: CurrentUser, db: DbSession):
+    """O contratador procura e negocia os cargos obrigatórios que faltam e mostra a proposta; nada é contratado até você aprovar."""
+    def go():
+        month = bs.ensure_setup(db, user.id)
+        return _report(db, user.id, company_id, recsvc.propose_mandatory(db, user.id, month, company_id, body.idempotency_key))
+    return _run(db, go)
+
+
+@router.post("/{company_id}/recruiter/propose-team", response_model=s.RecruiterReportOut)
+def recruiter_propose_team(company_id: int, body: s.RecruiterTeamIn, user: CurrentUser, db: DbSession):
+    """Proposta de equipe por cargo: quem seria contratado e por quanto (mesmo que fora do briefing, sinalizado). Você aprova ou recusa."""
+    def go():
+        month = bs.ensure_setup(db, user.id)
+        return _report(db, user.id, company_id, recsvc.propose_team(
+            db, user.id, month, company_id, [r.model_dump() for r in body.roles], body.idempotency_key))
+    return _run(db, go)
+
+
+@router.post("/{company_id}/recruiter/proposals/{proposal_id}/approve", response_model=s.RecruiterReportOut)
+def recruiter_proposal_approve(company_id: int, proposal_id: int, user: CurrentUser, db: DbSession):
+    def go():
+        month = bs.ensure_setup(db, user.id)
+        return _report(db, user.id, company_id, recsvc.approve_proposal(db, user.id, month, company_id, proposal_id))
+    return _run(db, go)
+
+
+@router.post("/{company_id}/recruiter/proposals/{proposal_id}/reject", response_model=s.RecruiterReportOut)
+def recruiter_proposal_reject(company_id: int, proposal_id: int, user: CurrentUser, db: DbSession):
+    def go():
+        month = bs.ensure_setup(db, user.id)
+        return _report(db, user.id, company_id, recsvc.reject_proposal(db, user.id, month, company_id, proposal_id))
     return _run(db, go)
 
 

@@ -330,18 +330,20 @@ export interface CoRecruiterSettings {
 }
 export interface CoRecruiter {
   tier: CoRecruiterTier; tier_label: string; status: "ACTIVE" | "ENDED"; hired_month: string; ended_month: string | null; monthly_fee: Decimal; commission_pct: number;
-  settings: CoRecruiterSettings; pool: number; offers: number; find_chance_pct: number; discount_pct: number; success_pct: number;
+  settings: CoRecruiterSettings; proposals?: Omit<CoRecruiterReport, "company">[]; pool: number; offers: number; find_chance_pct: number; discount_pct: number; success_pct: number;
 }
 export interface CoRecruiterHired {
   name: string; role: string; role_label: string; regime: CoRegime; level: string; salary: string; hours_week: number; schedule: CoSchedule; monthly_cost: string;
   commission: string; lawsuit_history: number; why_regime: string; cost_benefit: number;
+  asking_salary?: string; over_budget?: string; wage_floor_applied?: boolean; experience_years?: number; idx?: number;
 }
 export interface CoRecruiterSkipped { role?: string; role_label?: string; category?: string; label?: string; requested?: number; hired?: number; missing?: number; reason: string }
 export interface CoRecruiterContracted {
   category: string; label: string; supplier: string; unit: string; unit_price: string; reference_price: string; volume: string; expected_spend: string; reliability: number; lead_days: number;
 }
 export interface CoRecruiterReport {
-  kind: "MANDATORY" | "TEAM" | "SUPPLIERS"; message: string; replayed: boolean; hired: CoRecruiterHired[]; skipped: CoRecruiterSkipped[]; contracted: CoRecruiterContracted[];
+  kind: "MANDATORY" | "TEAM" | "SUPPLIERS" | "PROPOSAL"; status?: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | ""; proposal_id?: number | null;
+  message: string; replayed: boolean; hired: CoRecruiterHired[]; skipped: CoRecruiterSkipped[]; contracted: CoRecruiterContracted[];
   total_monthly_cost: Decimal; total_commission: Decimal; total_expected_spend: Decimal; company: CompanyDetail;
 }
 export interface CoSupplyChecklist { category: string; label: string; present: boolean; supplier: string | null }
@@ -601,9 +603,15 @@ export const api = {
   coRecruiterSettings: (id: number, body: CoRecruiterSettings) =>
     request<CompanyDetail>(`/companies/${id}/recruiter/settings`, { method: "PUT", body: JSON.stringify(body) }),
   coRecruiterMandatory: (id: number) =>
-    request<CoRecruiterReport>(`/companies/${id}/recruiter/hire-mandatory`, { method: "POST", body: JSON.stringify({ idempotency_key: crypto.randomUUID() }) }),
+    request<CoRecruiterReport>(`/companies/${id}/recruiter/propose-mandatory`, { method: "POST", body: JSON.stringify({ idempotency_key: crypto.randomUUID() }) }),
   coRecruiterTeam: (id: number, roles: { role: string; count: number }[]) =>
-    request<CoRecruiterReport>(`/companies/${id}/recruiter/hire-team`, { method: "POST", body: JSON.stringify({ roles, idempotency_key: crypto.randomUUID() }) }),
+    request<CoRecruiterReport>(`/companies/${id}/recruiter/propose-team`, { method: "POST", body: JSON.stringify({ roles, idempotency_key: crypto.randomUUID() }) }),
+  coRecruiterApprove: (id: number, proposalId: number) =>
+    request<CoRecruiterReport>(`/companies/${id}/recruiter/proposals/${proposalId}/approve`, { method: "POST" }),
+  coRecruiterReject: (id: number, proposalId: number) =>
+    request<CoRecruiterReport>(`/companies/${id}/recruiter/proposals/${proposalId}/reject`, { method: "POST" }),
+  coMinimumWage: (country: string) =>
+    request<{ country: string; country_name: string; currency: string; year: number; monthly_local: string; monthly_brl: string; full_week_hours: number; change_pct: number }>(`/companies/minimum-wage?country=${encodeURIComponent(country)}`),
   coRecruiterSuppliers: (id: number, categories?: string[]) =>
     request<CoRecruiterReport>(`/companies/${id}/recruiter/contract-suppliers`, { method: "POST", body: JSON.stringify({ categories: categories?.length ? categories : null, idempotency_key: crypto.randomUUID() }) }),
   coSupplierLimits: (id: number, supplierId: number, body: { max_monthly_spend: string | null; min_reliability: number | null; max_lead_days: number | null; volume_cap: string | null }) =>

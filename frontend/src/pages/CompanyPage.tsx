@@ -183,8 +183,8 @@ export function CompanyPage() {
       {d.compliance && (
         <section className="card" aria-label="Cargos obrigatórios">
           <div className="row"><h2>Obrigatórios</h2>
-            <button type="button" className="btn small ghost" disabled={!hasRecruiter || d.compliance.regular} title={!hasRecruiter ? recruiterHint : d.compliance.regular ? "Nada a contratar" : "O contratador contrata todos os que faltam"}
-              onClick={() => void runReport(() => api.coRecruiterMandatory(c.id))}>Contratar via contratador</button></div>
+            <button type="button" className="btn small ghost" disabled={!hasRecruiter || d.compliance.regular} title={!hasRecruiter ? recruiterHint : d.compliance.regular ? "Nada a contratar" : "O contratador monta uma proposta para os que faltam; você aprova"}
+              onClick={() => void runReport(() => api.coRecruiterMandatory(c.id))}>Pedir proposta ao contratador</button></div>
           {(d.compliance.grace_months ?? 0) > 0 && !d.compliance.regular && (
             <p className="muted small" role="status"><b>Período de adaptação: {d.compliance.grace_months} {d.compliance.grace_months === 1 ? "mês restante" : "meses restantes"}</b> — contrate os cargos obrigatórios antes que acabe.</p>)}
           <ul className="list-plain">{d.compliance.required.map((q) => (
@@ -240,7 +240,7 @@ export function CompanyPage() {
         <div className="row"><h2>Funcionários</h2><span className="row-gap">
           <button className="btn small ghost" onClick={() => { setHireRole(undefined); setModal("hire"); }}>+ Contratar</button>
           <button className="btn small ghost" onClick={() => setModal("friend")}>🤝 Contratar amigo</button>
-          <button className="btn small ghost" disabled={!hasRecruiter} title={hasRecruiter ? "Escolha quantos de cada área" : recruiterHint} onClick={() => setModal("team")}>Contratar via contratador</button></span></div>
+          <button className="btn small ghost" disabled={!hasRecruiter} title={hasRecruiter ? "Escolha quantos de cada área" : recruiterHint} onClick={() => setModal("team")}>Pedir proposta ao contratador</button></span></div>
         {d.employees.length === 0 && staffList(d).length === 0 && <div className="empty">Nenhum funcionário. A empresa nasce sem equipe: sem funcionários produtivos só o dono produz ({d.expected_capacity} /mês).</div>}
         {(d.employees.length > 0 || staffList(d).length > 0) && (
           <div className="table-wrap"><table>
@@ -377,7 +377,7 @@ export function CompanyPage() {
       {modal === "friend" && <HireFriendModal d={d} onClose={() => setModal(null)} onDone={(m) => { setModal(null); setNotice(m); api.company(c.id).then(setD).catch(() => undefined); }} />}
       {modal === "team" && <TeamModal d={d} onClose={() => setModal(null)} onReport={runReport} />}
       {modal === "limits" && limitsCt && <SupplierLimitsModal d={d} ct={limitsCt} onClose={() => setModal(null)} onDone={(x) => done(x, "Limites do contrato salvos.")} />}
-      {report && <ReportPanel r={report} onClose={() => setReport(null)} />}
+      {report && <ReportPanel r={report} onClose={() => setReport(null)} onDecide={runReport} />}
       {briefing && <StaffBriefing d={d} kind={briefing} act={act} onClose={() => setBriefing(null)} onReport={runReport as never} onTeam={() => setModal("team")} />}
       {modal === "supplier" && <SupplierModal d={d} category={supCat} onClose={() => setModal(null)} onDone={(x, m) => done(x, m)} />}
       {modal === "expansion" && <ExpansionModal initialKind={expKind ?? undefined} d={d} onClose={() => setModal(null)} onDone={(x, m) => done(x, m)} />}

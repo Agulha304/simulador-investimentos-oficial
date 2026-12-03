@@ -98,7 +98,9 @@ def hire_candidate(client, h, cid, role, regime="CLT", index=0, factor="1.2", **
     r = client.post(f"{C}/{cid}/candidates", headers=h, json={"role": role, "regime": regime})
     assert r.status_code == 200, r.text
     cand = r.json()["candidates"][index]
-    body = {"candidate_id": cand["id"], "salary": str((D(cand["asking_salary"]) * D(factor)).quantize(D("1"))), "hours_week": cand["hours_week"],
+    sm = D(client.get(f"{C}/minimum-wage", headers=h, params={"country": "BR"}).json()["monthly_brl"])        # nunca abaixo do salário mínimo
+    floor = (sm * min(cand["hours_week"], 44) / 44).quantize(D("1"), rounding="ROUND_CEILING")
+    body = {"candidate_id": cand["id"], "salary": str(max((D(cand["asking_salary"]) * D(factor)).quantize(D("1")), floor)), "hours_week": cand["hours_week"],
             "schedule": cand["schedule"], "regime": regime, "confirm_risk": True, "idempotency_key": key(), **over}
     r = client.post(f"{C}/{cid}/hire", headers=h, json=body)
     assert r.status_code == 200, r.text

@@ -239,24 +239,36 @@ class Plan:
     score: float                      # produtividade esperada / custo mensal
     why: str                          # por que este regime
     key: str                          # chave da PESSOA (para bloquear): independe do regime
+    idx: int = -1                     # índice da pessoa no universo do contratador (para refazer a pessoa na aprovação)
+    asking: Decimal = Decimal("0.00")  # o que a pessoa pedia no início (a negociação baixou até `salary`)
+    over_budget: str = ""             # não coube no briefing (teto de salário/folha), mas é o melhor que o contratador achou
+    wage_floor_applied: bool = False  # o salário foi elevado ao salário mínimo do país
 
 
 def plan_for(person: team.Candidate, regime: EmployeeRegime, hours: int, schedule: WorkSchedule, tier: str,
-             max_salary: Decimal) -> Plan | str:
+             max_salary: Decimal, wage_floor: Decimal = Decimal("0"), enforce_cap: bool = True) -> Plan | str:
+    """`wage_floor`: salário mínimo mensal do país (jornada integral): o contratador nunca propõe menos que o piso proporcional às horas.
+    `enforce_cap=False`: aceita passar do teto de salário do briefing (a proposta sai marcada como `over_budget`)."""
     c = as_regime(person, regime)
     extra = tier_of(tier).discount
-    salary = team.min_acceptable(c, hours, schedule, extra)
+    asked = team.min_acceptable(c, hours, schedule, extra)
+    floor = (wage_floor * D(min(max(hours, 0), 44)) / D(44)).quantize(D("0.01"))
+    salary = max(asked, floor)
     if not team.evaluate_offer(c, salary, hours, schedule, extra).accepted:      # defesa: nunca propor algo que a avaliação não aceite
         return f"{person.name} não aceita nenhuma proposta nestas condições"
+    over = ""
     if salary > max_salary:
-        return f"{person.name} ({regime.value}) aceita no mínimo R$ {salary}, acima do teto de R$ {max_salary}"
+        if enforce_cap:
+            return f"{person.name} ({regime.value}) aceita no mínimo R$ {salary}, acima do teto de R$ {max_salary}"
+        over = f"{person.name} ({regime.value}) pede no mínimo R$ {salary}, R$ {salary - max_salary} acima do teto de R$ {max_salary} do briefing"
     cost = rules.payroll_cost(salary, regime)
     score = float(c.productivity) * min(1.0, hours / 40) / float(cost)
-    return Plan(c, salary, hours, schedule, cost, score, "", person.id)
+    return Plan(c, salary, hours, schedule, cost, score, "", person.id, asking=c.asking_salary, over_budget=over,
+                wage_floor_applied=floor > asked)
 
 
 def choose_plan(person: team.Candidate, policy: str, hours_options: list[int], schedule: WorkSchedule, tier: str, max_salary: Decimal,
-                cost_limit: Decimal | None = None) -> Plan | str:
+                cost_limit: Decimal | None = None, wage_floor: Decimal = Decimal("0"), enforce_cap: bool = True) -> Plan | str:
     """Regime e jornada de UMA pessoa. CLT_ONLY/PJ_ONLY: o pedido. BOTH: com histórico de processos => CLT (menor risco de vínculo/ação);
     sem histórico => PJ (mais barato) e, se o PJ não couber no teto de salário ou no orçamento de folha, cai para CLT. Entre as jornadas
     possíveis escolhe a de menor custo."""
@@ -273,10 +285,10 @@ def choose_plan(person: team.Candidate, policy: str, hours_options: list[int], s
     for regime, why in order:
         options = []
         for h in hours_options:
-            p = plan_for(person, regime, h, schedule, tier, max_salary)
+            p = plan_for(person, regime, h, schedule, tier, max_salary, wage_floor, enforce_cap)
             if isinstance(p, str):
                 last = p
-            elif cost_limit is not None and p.monthly_cost > cost_limit:
+            elif enforce_cap and cost_limit is not None and p.monthly_cost > cost_limit:
                 last = f"{person.name} ({regime.value}) custaria R$ {p.monthly_cost}/mês, acima do orçamento de folha restante (R$ {cost_limit})"
             else:
                 options.append(replace(p, why=why))
@@ -287,28 +299,54 @@ def choose_plan(person: team.Candidate, policy: str, hours_options: list[int], s
 
 def ranked_plans(seed: int, company_id: int, ref: date, role: rules.Role, tier: str, cfg: Settings, *, exclude: set[str] = frozenset(),
                  hours_options: list[int] | None = None, cost_limit: Decimal | None = None,
-                 by_cost: bool = False) -> tuple[list[Plan], str]:
+                 by_cost: bool = False, wage_floor: Decimal = Decimal("0"), relaxed: bool = False) -> tuple[list[Plan], str]:
     """Planos viáveis para a vaga, do melhor para o pior (custo-benefício; `by_cost`: menor custo mensal, p/ cargos obrigatórios) e um
     diagnóstico (por que não há plano) quando a lista é vazia."""
     hours_options = hours_options or [cfg.hours_week]
     persons = [p for p in person_pool(seed, company_id, ref, role, tier) if p.id not in exclude]
-    if not persons:
+    if not persons and not relaxed:
         return [], "nenhum candidato disponível neste mês"
     plans, reasons = [], []
     for p in persons:
-        r = choose_plan(p, cfg.regime_policy, hours_options, cfg.schedule, tier, cfg.max_salary, cost_limit)
+        r = choose_plan(p, cfg.regime_policy, hours_options, cfg.schedule, tier, cfg.max_salary, cost_limit, wage_floor)
         if isinstance(r, str):
             reasons.append(r)
             continue
         if hash01(seed, "rec-neg", company_id, f"{ref:%Y-%m}", tier, p.id) >= tier_of(tier).success:
             reasons.append(f"a negociação com {p.name} não avançou")
             continue
-        plans.append(r)
+        plans.append(replace(r, idx=_index_of(p)))
+    if not plans and relaxed:
+        return _fallback_plans(seed, company_id, ref, role, tier, cfg, exclude, hours_options, wage_floor), ""
     if by_cost:
         plans.sort(key=lambda x: (x.monthly_cost, -float(x.person.productivity), x.key))
     else:
         plans.sort(key=lambda x: (-x.score, x.key))
     return plans, "; ".join(dict.fromkeys(reasons[:3])) if not plans else ""
+
+
+def _index_of(p: team.Candidate) -> int:
+    """O índice da pessoa vem do token do candidato (`AAAAMM-cargo-REGIME-r<idx>`); -1 se não for possível."""
+    try:
+        return team.parse_token(p.id)[4]
+    except ValueError:
+        return -1
+
+
+def _fallback_plans(seed: int, company_id: int, ref: date, role: rules.Role, tier: str, cfg: Settings, exclude: set[str],
+                    hours_options: list[int], wage_floor: Decimal) -> list[Plan]:
+    """Ninguém coube no briefing: o contratador mostra ASSIM MESMO a pessoa mais barata de TODO o universo (ignorando teto de salário,
+    orçamento de folha e a chance de a negociação não avançar). O dono decide se aprova ou não."""
+    plans = []
+    for i in range(tier_of(tier).pool):
+        p = team.build_candidate(seed, company_id, ref, role, CLT, i, "r")
+        if p.id in exclude:
+            continue
+        r = choose_plan(p, cfg.regime_policy, hours_options, cfg.schedule, tier, cfg.max_salary, None, wage_floor, enforce_cap=False)
+        if not isinstance(r, str):
+            plans.append(replace(r, idx=i, over_budget=r.over_budget or "fora do briefing: sem candidato dentro do teto/orçamento"))
+    plans.sort(key=lambda x: (x.monthly_cost, -float(x.person.productivity), x.key))
+    return plans
 
 
 # ------------------------------------------------------------------ fornecedores

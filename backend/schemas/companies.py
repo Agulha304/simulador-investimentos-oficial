@@ -806,6 +806,7 @@ class RecruiterOut(BaseModel):
     monthly_fee: Decimal
     commission_pct: float
     settings: dict                     # briefing (ver RecruiterSettingsIn)
+    proposals: list[dict] = []         # propostas pendentes de aprovação do dono
     pool: int
     offers: int
     find_chance_pct: int
@@ -832,9 +833,13 @@ class HireOut(BaseModel):
 
 
 class RecruiterReportOut(BaseModel):
-    kind: str                          # MANDATORY | TEAM | SUPPLIERS
+    kind: str                          # MANDATORY | TEAM | SUPPLIERS | PROPOSAL
     message: str
     replayed: bool = False
+    status: str = ""                   # só propostas: PENDING | APPROVED | REJECTED | EXPIRED
+    proposal_id: int | None = None
+    proposal_for: str | None = None
+    ref_month: str | None = None
     hired: list[dict] = []             # nome, cargo, regime, salário, jornada, escala, custo mensal, comissão, histórico, motivo do regime
     skipped: list[dict] = []           # o que NÃO foi contratado e o motivo
     contracted: list[dict] = []        # fornecedores contratados

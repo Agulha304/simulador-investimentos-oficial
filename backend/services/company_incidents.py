@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from backend.core.money import quantize_money
 from backend.models import Company, CompanyChannel, CompanyLease, CompanyMonth, Employee, EmployeeRegime, EmployeeStatus, LeaseKind, SiteMode
 from backend.services import company_rules as rules
+from backend.services import minimum_wage as mw
 
 D = Decimal
 INCIDENT_CAP = 2                       # no máximo 2 imprevistos de empresa por mês na carteira do jogador
@@ -67,7 +68,7 @@ def _active_staff(db: Session, c: Company) -> list[Employee]:
     return list(db.scalars(select(Employee).where(Employee.company_id == c.id, Employee.status == EmployeeStatus.ACTIVE)))
 
 
-def lawsuit_prob_values(*, productive_hours: list[int], pj_tenures: list[int], has_staff: bool) -> float:
+def lawsuit_prob_values(*, productive_hours: list[int], pj_tenures: list[int], has_staff: bool, below_min: int = 0) -> float:
     if not has_staff:
         return 0.0
     p = LAWSUIT_BASE
@@ -77,7 +78,10 @@ def lawsuit_prob_values(*, productive_hours: list[int], pj_tenures: list[int], h
             p += 0.015 + 0.004 * (avg - LAWSUIT_HOURS_THRESHOLD)
     for t in pj_tenures:
         p += LAWSUIT_PJ * (1 + min(max(t, 0), 36) / 36)
-    return min(LAWSUIT_CAP, p)
+    p = min(LAWSUIT_CAP, p)
+    if below_min > 0:                                  # gente ganhando menos que o salário mínimo: grande chance de processar
+        p = min(mw.SUE_MONTHLY_CAP, p + mw.SUE_MONTHLY_ADD * below_min)
+    return p
 
 
 def lawsuit_profile(db: Session, c: Company, ref: date) -> dict:
@@ -90,12 +94,14 @@ def lawsuit_profile(db: Session, c: Company, ref: date) -> dict:
     avg = sum(hours) / len(hours) if hours else 0.0
     tenures = [_months(e.hired_on, ref) for e in pj]
     claim = 1.0 + 0.5 * (len(pj) / len(staff) if staff else 0.0) + (0.25 if avg > LAWSUIT_HOURS_THRESHOLD else 0.0)
-    return {"staff": staff, "pj": pj, "avg_hours": avg, "pj_tenures": tenures, "claim_mult": round(claim, 3), "hours": hours}
+    below = [e for e in staff if e.salary < mw.floor_for(db, c.user_id, e.country or c.country, ref, e.hours_week)]
+    return {"staff": staff, "pj": pj, "avg_hours": avg, "pj_tenures": tenures, "claim_mult": round(claim, 3), "hours": hours, "below_min": len(below)}
 
 
 def lawsuit_prob(db: Session, c: Company, ref: date) -> float:
     prof = lawsuit_profile(db, c, ref)
-    return lawsuit_prob_values(productive_hours=prof["hours"], pj_tenures=prof["pj_tenures"], has_staff=bool(prof["staff"]))
+    return lawsuit_prob_values(productive_hours=prof["hours"], pj_tenures=prof["pj_tenures"], has_staff=bool(prof["staff"]),
+                                below_min=prof["below_min"])
 
 
 def breakage_prob_values(*, capacity_boost: float, overtime: bool, shielded: bool) -> float:

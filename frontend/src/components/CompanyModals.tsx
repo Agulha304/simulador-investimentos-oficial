@@ -92,6 +92,9 @@ function OfferPopup({ d, cand, onClose, onAccepted, onRefused, workMode = "ONSIT
   const [counter, setCounter] = useState<{ value: string; text: string } | null>(null);
   const salaryNum = Number(parseMoneyInput(salary)) || 0;
   const hoursNum = Number(hours) || 0;
+  const [minWage, setMinWage] = useState<number | null>(null);
+  useEffect(() => { api.coMinimumWage(country ?? d.company.country ?? "BR").then((w) => setMinWage(Number(w.monthly_brl))).catch(() => undefined); }, [country, d.company.country]);
+  const wageFloor = minWage != null ? (minWage * Math.min(hoursNum, 44)) / 44 : null;
   async function send(value: string, confirmRisk: boolean) {
     setBusy(true); setMsg(null);
     try {
@@ -101,7 +104,7 @@ function OfferPopup({ d, cand, onClose, onAccepted, onRefused, workMode = "ONSIT
       else { setMsg(r.message); onRefused(cand.id, r.message); }
     } catch (err) {
       const m = errMsg(err);
-      if (m.startsWith("RISCO")) setRisk(m); else setMsg(m);
+      if (m.startsWith("RISCO") || m.startsWith("SALÁRIO MÍNIMO")) setRisk(m); else setMsg(m);
     } finally { setBusy(false); }
   }
   const refused = msg != null && !risk && !counter && msg.includes("recusou");
@@ -116,6 +119,11 @@ function OfferPopup({ d, cand, onClose, onAccepted, onRefused, workMode = "ONSIT
         Custo mensal real: <b>{fmtNum(salaryNum * costMult(cand.regime))}</b> ({cand.regime === "CLT" ? "CLT: 2× o salário" : "PJ: 1× o salário"}) · custo de contratação: <b>{fmtNum(salaryNum * 0.5)}</b> (meio salário)
         {hoursNum > 44 && <><br /><span className="tone-warn">Jornada acima de 44 h/semana exige prêmio proporcional{hoursNum > 52 ? " e, acima de 52 h, pelo menos +40% sobre a pretensão" : ""}. Também aumenta o risco de processo se demitir.</span></>}
       </p>
+      {wageFloor != null && (
+        <p className={salaryNum > 0 && salaryNum < wageFloor ? "alert" : "muted small"} style={{ margin: 0 }}>
+          Salário mínimo para {hoursNum} h/semana: <b>{fmtBRL(wageFloor.toFixed(2))}</b> (muda todo ano com a inflação do jogo).
+          {salaryNum > 0 && salaryNum < wageFloor && " Abaixo disso a contratação é bloqueada, e se você confirmar, a pessoa tem grande chance de processar a empresa."}
+        </p>)}
       {counter && (
         <div className="ok">
           {counter.text}
