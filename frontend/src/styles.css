@@ -374,7 +374,7 @@ input.xl, select.xl { font-size: 1.15rem; padding: 14px 16px; }
 .game-title { display: flex; align-items: center; gap: 10px; font-size: 1.1rem; } .game-date { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .training-banner { background: #0aa58a33; border-bottom: 2px solid #0aa58a; padding: 8px 20px; font-weight: 700; }
 .game-body { display: grid; grid-template-columns: 210px 1fr; flex: 1; min-height: 0; }
-.game-nav { padding: 16px 12px; display: flex; flex-direction: column; gap: 6px; background: var(--bg-elev); border-right: 2px solid var(--border); position: sticky; top: 56px; align-self: start; height: calc(100vh - 56px); }
+.game-nav { padding: 16px 12px; display: flex; flex-direction: column; gap: 6px; background: var(--bg-elev); border-right: 2px solid var(--border); position: sticky; top: 56px; align-self: start; height: calc(100vh - 56px); overflow-y: auto; overscroll-behavior: contain; }
 .gnav { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 14px; color: var(--text-muted); font-weight: 800; border: 2px solid transparent; position: relative; }
 .gnav:hover { background: var(--surface); color: var(--text); text-decoration: none; } .gnav.on { background: var(--surface-2); color: #fff; border-color: var(--accent); }
 .gnav-icon { font-size: 1.35rem; } .gnav-dot { position: absolute; right: 10px; width: 20px; height: 20px; border-radius: 50%; background: var(--down); color: #fff; font-size: 12px; display: grid; place-items: center; }
