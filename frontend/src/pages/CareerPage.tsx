@@ -69,6 +69,9 @@ function Now({ c, busy, act }: P) {
   const old = c.jobs.filter((j) => j.status === "ENDED");
   return (
     <>
+      {c.jail && c.jail.months_left > 0 && (
+        <div className="alert" role="alert">⛓️ Você está preso(a): faltam <b>{c.jail.months_left} mês(es)</b> de pena. Sem decisões, sem vagas e sem renda até cumprir a pena. Passe os meses para sair.</div>)}
+      {c.jail?.record && c.jail.months_left === 0 && <div className="notice">📄 Você tem antecedentes criminais de uma condenação passada.</div>}
       <div className="stat-grid">
         <StatCard label="Profissão (área)" value={c.field.label ? `${c.field.emoji} ${c.field.label}` : "—"} sub={c.field.outlook ?? ""} />
         <StatCard label="Salário atual (todos os empregos)" value={fmtBRL(c.salary)} sub={cur.length === 0 ? "você está sem emprego" : `${cur.length} emprego(s)`} />

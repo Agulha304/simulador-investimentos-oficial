@@ -46,7 +46,7 @@ export interface Crisis {
 export interface SimParams { volatility: number; event_frequency: number; crisis_frequency: number; crisis_severity: number; shock_scale: number }
 export interface EcoEvent {
   id: number; key: string; name: string; description: string; category: string; scope: string; sector: string | null; positive: boolean;
-  intensity: number; start_month: string; end_month: string; status: string; choice: string | null; outcome: string | null;
+  intensity: number; start_month: string; end_month: string; status: string; choice: string | null; outcome: string | null; consequences?: string[];
   options?: { key: string; label: string; hint: string; cost: number }[];
 }
 export interface Economy { month: string; dynamic: boolean; seed: number; state: EcoState | null; history: EcoState[]; categories: { key: string; label: string }[]; params: SimParams; crises: Crisis[]; pending: EcoEvent[]; active: EcoEvent[]; past: EcoEvent[] }
@@ -134,7 +134,7 @@ export interface JobOfferWorld { country?: string; country_name?: string; flag?:
 export interface HubApplication { id: number; title: string; employer: string; status: "APPROVED" | "REJECTED" | "ACCEPTED"; chance: number; offer: JobOffer; can_accept: boolean }
 export interface CareerHub {
   month: string; field: { key: string | null; label: string | null; emoji: string | null; outlook: string | null; growth_pct: number | null; next_raise: string | null };
-  salary: string; jobs: HubJob[]; fgts_balance: string; fgts_can_withdraw: boolean; work_level: string; work_options: string[]; free_hours: number;
+  salary: string; jobs: HubJob[]; fgts_balance: string; fgts_can_withdraw: boolean; work_level: string; work_options: string[]; jail?: { months_left: number; sentence: number; record: boolean }; free_hours: number;
   resume_scores: Record<string, { score: number; label: string; emoji: string }>; resume_items: { kind: string; name: string; points: number }[];
   applications: HubApplication[]; applications_left: number; fields: { key: string; label: string; emoji: string }[];
   merit: number; merit_needed: number; raise_chance: number; raise_ready_in: number; raise_result?: { granted: boolean; pct: number; chance: number; text: string };

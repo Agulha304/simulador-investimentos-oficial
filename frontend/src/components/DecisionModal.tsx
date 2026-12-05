@@ -11,6 +11,7 @@ const KIND: Record<string, [string, string]> = { FINANCIAL: ["💰", "Decisão f
 export function DecisionModal({ events, onDone }: { events: EcoEvent[]; onDone: () => void }) {
   const [i, setI] = useState(0);
   const [outcome, setOutcome] = useState<string | null>(null);
+  const [conseq, setConseq] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const ev = events[i];
@@ -27,7 +28,7 @@ export function DecisionModal({ events, onDone }: { events: EcoEvent[]; onDone: 
   };
   const choose = async (key: string) => {
     setBusy(true); setErr(null);
-    try { const r = await sim.ecoDecide(ev.id, key); setOutcome(r.event.outcome ?? "Feito!"); }
+    try { const r = await sim.ecoDecide(ev.id, key); setOutcome(r.event.outcome ?? "Feito!"); setConseq(r.event.consequences ?? []); }
     catch (e) { setErr(e instanceof Error ? e.message : "Erro"); }
     finally { setBusy(false); }
   };
@@ -57,7 +58,13 @@ export function DecisionModal({ events, onDone }: { events: EcoEvent[]; onDone: 
           </>
         ) : (
           <>
-            <div className="notice">🎲 {outcome}</div>
+            <div className="notice" role="status">🎲 {outcome}</div>
+            {conseq.length > 0 && (
+              <div className="card stack" aria-label="Consequências da sua escolha">
+                <b>O que mudou</b>
+                <ul className="list-plain">{conseq.map((c, k) => <li key={k}>{c}</li>)}</ul>
+                <span className="muted small">Algumas escolhas só mostram o efeito completo mais para a frente.</span>
+              </div>)}
             <button className="btn primary" onClick={next}>{i + 1 >= events.length ? "Ver o resumo do mês ▸" : "Próxima decisão ▸"}</button>
           </>)}
       </div>

@@ -249,6 +249,8 @@ def _apps(db: Session, user_id: int, ref: date) -> list[JobApplication]:
 
 
 def apply(db: Session, user_id: int, month: SimMonth, field: str, offer_key: str, country: str = "BR") -> JobApplication:
+    from backend.services import jail_service
+    jail_service.require_free(db, user_id)
     budget_service.require_open(month)
     ensure_jobs(db, user_id, month)
     p = _profile(db, user_id)
@@ -274,6 +276,8 @@ def apply(db: Session, user_id: int, month: SimMonth, field: str, offer_key: str
 
 
 def accept(db: Session, user_id: int, month: SimMonth, app_id: int, kind: str, replace_job_id: int | None = None) -> CareerJob:
+    from backend.services import jail_service
+    jail_service.require_free(db, user_id)
     budget_service.require_open(month)
     ensure_jobs(db, user_id, month)
     if kind not in ("CLT", "PJ", "INT"):

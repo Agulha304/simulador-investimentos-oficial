@@ -57,7 +57,8 @@ def event_out(ev: WorldEvent) -> dict:
     out = {"id": ev.id, "key": ev.key, "name": ev.name, "description": ev.description, "category": ev.category,
            "scope": ev.scope, "sector": ev.sector, "company_id": ev.company_id, "positive": ev.positive,
            "intensity": ev.intensity, "start_month": ev.start_month.isoformat(), "end_month": ev.end_month.isoformat(),
-           "status": ev.status, "choice": ev.choice, "outcome": ev.outcome}
+           "status": ev.status, "choice": ev.choice, "outcome": ev.outcome,
+           "consequences": (ev.effects or {}).get("summary") or []}
     if ev.status == "PENDING":
         out["options"] = ev.options
     else:

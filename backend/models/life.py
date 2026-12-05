@@ -65,6 +65,9 @@ class LifeProfile(Base):
     fgts_release: Mapped[Decimal] = mapped_column(Money(), default=0, server_default="0")          # FGTS sacado para receber neste mês
     career_hours: Mapped[int] = mapped_column(Integer, default=0, server_default="0")             # horas/mês de cursos e empregos extras
     work_level: Mapped[str] = mapped_column(String(16), default="NORMAL")
+    jail_months: Mapped[int] = mapped_column(Integer, default=0, server_default="0")              # meses de pena que ainda faltam cumprir
+    jail_total: Mapped[int] = mapped_column(Integer, default=0, server_default="0")               # pena da última condenação (meses)
+    criminal_record: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # já foi condenado(a)
     food_level: Mapped[str] = mapped_column(String(16), default="NORMAL")
     health_level: Mapped[str] = mapped_column(String(16), default="BASIC")
     leisure_level: Mapped[str] = mapped_column(String(16), default="NORMAL")

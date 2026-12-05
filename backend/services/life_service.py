@@ -1333,6 +1333,8 @@ def process_month(db: Session, user_id: int, month: SimMonth) -> None:
     abroad_service.process_month(db, p, ref)
     artist_service.process_month(db, p, ref)
     career_hub.process_month(db, p, ref)
+    from backend.services import jail_service
+    jail_service.process_month(db, p, ref)
     _world_mood(db, p, ref)
     if p.degree_field and R.hash01("classmate", p.user_id, ref.isoformat()) < 0.30:           # na faculdade você conhece gente nova
         meet_person(db, p, ref, where=f"na faculdade de {career_rules.FIELDS[p.degree_field]['degree']}", interest="estudos")

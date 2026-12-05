@@ -447,6 +447,7 @@ def _with_meet(d: EventDef) -> EventDef:
 
 # ------------------------------------------------------------ trabalho e decisões com várias escolhas (3 ou 4 opções)
 _has_job = lambda m, c: 1.0 if c["salary"] > 0 and c["months"] >= 3 else 0.0       # noqa: E731
+_has_degree = lambda m, c: 1.0 if c.get("has_degree") else 0.0                     # noqa: E731  — pós-graduação/MBA exige graduação
 MONTHLY = MONTHLY + (
     EventDef("d_trab_projeto", "Projeto importante na empresa", "Sua equipe precisa entregar um projeto grande. O que você faz?", "FINANCIAL", "USER", True, 1, (1, 1), 1.0, _has_job,
              options=(_o("extra", "Assumir e fazer hora extra", "Cansa, mas a chefia nota.", _oc(0.4, "A entrega foi um sucesso e você foi reconhecido(a): aumento!", {"merit": 20, "raise_pct": 6, "life": {"health": -1, "wellbeing": -1, "satisfaction": 3}}),
@@ -482,7 +483,7 @@ MONTHLY = MONTHLY + (
 # ------------------------------------------------------------ mais decisões (carreira, estudo, dinheiro, negócios e vida)
 _has_vehicle_or_job = lambda m, c: 1.0 if (c["salary"] > 0 or c.get("has_vehicle")) else 0.0                      # noqa: E731
 MONTHLY = MONTHLY + (
-    EventDef("d_pos_graduacao", "Pós-graduação ou MBA?", "Uma boa instituição abriu vagas de pós-graduação na sua área. Vale o investimento?", "FINANCIAL", "USER", True, 1, (1, 1), 0.7, _has_job,
+    EventDef("d_pos_graduacao", "Pós-graduação ou MBA?", "Uma boa instituição abriu vagas de pós-graduação na sua área. Vale o investimento?", "FINANCIAL", "USER", True, 1, (1, 1), 0.7, lambda m, c: _has_job(m, c) * _has_degree(m, c),
              options=(_o("fazer", "Fazer o MBA (R$ 3.000 de entrada)", "Currículo mais forte; exige tempo.", _oc(0.55, "O MBA abriu portas e a chefia notou: aumento!", {"oneoff": [_out(3000, "Matrícula do MBA", "educacao")], "merit": 16, "raise_pct": 6, "life": {"quality": 3, "wellbeing": -1}}),
                          _oc(0.45, "O curso foi bom, mas o retorno virá devagar.", {"oneoff": [_out(3000, "Matrícula do MBA", "educacao")], "merit": 10, "life": {"quality": 2, "wellbeing": -2}}), cost=3000),
                       _o("depois", "Deixar para depois", "Sem gastos agora.", _oc(1.0, "Você adiou a decisão.", {}), default=True))),
@@ -602,6 +603,9 @@ MONTHLY = MONTHLY + (
                       _o("so_basico", "Repor só o essencial (R$ 1.200)", "Economiza, com transtornos.", _oc(1.0, "Você resolveu o básico.", {"oneoff": [_out(1200, "Reposição básica", "outros")], "life": {"wellbeing": -6, "quality": -2}})))),
 )
 
+from backend.services import economy_stories as _st  # noqa: E402  — situações com 4 opções e cadeias de consequências
+
+MONTHLY = tuple(_dc.replace(d, prob=d.prob * _st.RARE.get(d.key, 1.0)) for d in MONTHLY) + _st.STORIES
 MONTHLY = tuple(_with_meet(d) for d in MONTHLY)
 MONTHLY_BY_KEY = {e.key: e for e in MONTHLY}
 CATALOG_BY_KEY.update(MONTHLY_BY_KEY)

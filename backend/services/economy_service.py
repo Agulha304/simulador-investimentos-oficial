@@ -307,6 +307,8 @@ def _context(db: Session, user_id: int, ref: date) -> dict:
         "has_rented": bool(db.scalar(select(func.count(RealEstateDetails.good_id)).join(Good, Good.id == RealEstateDetails.good_id).where(
             Good.user_id == user_id, Good.status == GoodStatus.ACTIVE, RealEstateDetails.occupancy.in_((Occupancy.RENTED, Occupancy.SHORT_STAY))))),
         "months": budget_service.months_between(g.started_month, ref) if g.started_month else 12,
+        "has_degree": bool(prof and prof.degrees), "enrolled": bool(prof and prof.degree_field), "age": prof.age_years if prof else 28,
+        "in_jail": bool(prof and prof.jail_months > 0), "stress": prof.stress if prof else 0, "merit": prof.merit if prof else 0,
     }
 
 
@@ -397,6 +399,20 @@ def _activate(db: Session, ev: WorldEvent, ref: date) -> None:
             for attr, delta in life_fx.items():
                 setattr(prof, attr, life_service._clamp(getattr(prof, attr) + delta))
             life_service.log(db, ev.user_id, ref, "EVENT", f"{ev.name}: {ev.description}", event_id=ev.id)
+    if fx.get("work_level") or fx.get("lose_job") or fx.get("jail"):
+        prof = life_service.get_profile(db, ev.user_id, create=False)
+        if prof is not None:
+            from backend.services import career_hub, jail_service
+            if fx.get("work_level"):
+                prof.work_level = fx["work_level"]
+                life_service.log(db, ev.user_id, ref, "EVENT", f"{ev.name}: sua jornada passou a ser {WORK_LABEL.get(prof.work_level, prof.work_level)}.", event_id=ev.id)
+            if fx.get("lose_job"):
+                for j in career_hub.active_jobs(db, ev.user_id, ref):
+                    career_hub._end_job(db, j, ref, "FIRED")
+                career_hub.recalc_hours(db, ev.user_id)
+                life_service.log(db, ev.user_id, ref, "JOB_QUIT", f"{ev.name}: você ficou sem emprego.", event_id=ev.id)
+            if fx.get("jail"):
+                jail_service.sentence(db, prof, ref, int(fx["jail"]), str(fx.get("why") or ev.name))
     wk = fx.get("merit") or fx.get("raise_pct")
     if wk:
         from backend.services import career_hub
@@ -556,6 +572,38 @@ def _spawn_incidents(db: Session, user_id: int, ref: date, seed: int, freq: floa
     return out
 
 
+WORK_LABEL = {"REDUCED": "reduzida", "NORMAL": "normal", "INTENSE": "intensa"}
+LIFE_LABEL = {"health": "saúde", "wellbeing": "bem-estar", "satisfaction": "satisfação", "quality": "qualidade de vida", "social": "vida social"}
+
+
+def consequences(fx: dict) -> list[str]:
+    """O que a escolha mudou, em linguagem do jogador (mostrado no popup de resultado). Cadeias futuras (`follow`) ficam ocultas."""
+    out: list[str] = []
+    if fx.get("jail"):
+        out.append(f"⛓️ Condenado(a): {fx['jail']} mês(es) de prisão e perda dos empregos")
+    if fx.get("lose_job"):
+        out.append("📤 Você ficou sem emprego")
+    if fx.get("work_level"):
+        out.append(f"🕒 Jornada de trabalho {WORK_LABEL.get(fx['work_level'], fx['work_level'])}")
+    if fx.get("raise_pct"):
+        out.append(f"💼 Aumento de {fx['raise_pct']}% no salário (a partir do mês seguinte)")
+    if fx.get("merit"):
+        out.append(f"⭐ Reputação no trabalho {'+' if fx['merit'] > 0 else ''}{fx['merit']}")
+    inc = sum(float(o["amount"]) for o in fx.get("oneoff", []) if o.get("kind") == "INCOME")
+    exp = sum(float(o["amount"]) for o in fx.get("oneoff", []) if o.get("kind") != "INCOME")
+    if inc:
+        out.append(f"💰 Entrada de cerca de R$ {inc:,.0f}".replace(",", "."))
+    if exp:
+        out.append(f"💸 Gasto de cerca de R$ {exp:,.0f}".replace(",", "."))
+    for k, v in (fx.get("life") or {}).items():
+        if v:
+            out.append(f"{'📈' if v > 0 else '📉'} {LIFE_LABEL.get(k, k).capitalize()} {'+' if v > 0 else ''}{v}")
+    if fx.get("relationship_affinity"):
+        v = fx["relationship_affinity"]
+        out.append(f"{'💞' if v > 0 else '💔'} Afinidade com quem convive {'+' if v > 0 else ''}{v}")
+    return out
+
+
 def _resolve(db: Session, ev: WorldEvent, option_key: str, month_ref: date, seed: int) -> WorldEvent:
     d = E.CATALOG_BY_KEY[ev.key]
     opt = next((o for o in d.options if o.key == option_key), None)
@@ -582,7 +630,8 @@ def _resolve(db: Session, ev: WorldEvent, option_key: str, month_ref: date, seed
     if hf < 1.0 and co and "dvogado" in str(co.get("label", "")) and "ondena" not in str(co.get("label", "")):
         fx["company_oneoff"] = {**co, **{k: round(co[k] * hf, 2) for k in ("amount", "payroll_mult") if k in co}}
     keep = {k: v for k, v in (ev.effects or {}).items() if k in ("loss", "partner_person_id", "claim_mult", "social_ctx", "helper")}
-    ev.effects, ev.choice, ev.outcome = {**fx, **keep}, opt.key, chosen.text
+    summary = consequences({**fx, "oneoff": oneoff})
+    ev.effects, ev.choice, ev.outcome = {**fx, **keep, "summary": summary}, opt.key, chosen.text
     ev.start_month = min(ev.start_month, month_ref)
     ev.end_month = budget_service.shift_month(month_ref, max(chosen.duration, 1) - 1)
     ev.status = "ACTIVE"
@@ -687,6 +736,23 @@ def _apply_indexation(db: Session, user_id: int, ref: date) -> None:
     db.flush()
 
 
+def _due_follow(db: Session, user_id: int, ref: date, seed: int) -> "E.EventDef | None":
+    """Consequência de uma escolha passada que chegou a hora (cadeia de situações). Sorteio determinístico pela `prob` da cadeia; a
+    cadeia é marcada como resolvida, caia ela ou não."""
+    for ev in db.scalars(select(WorldEvent).where(WorldEvent.user_id == user_id, WorldEvent.choice.is_not(None),
+                                                  WorldEvent.start_month >= budget_service.shift_month(ref, -24)).order_by(WorldEvent.id)):
+        f = (ev.effects or {}).get("follow")
+        if not f or (ev.effects or {}).get("follow_done"):
+            continue
+        if budget_service.shift_month(ev.start_month, int(f["delay"])) > ref:
+            continue
+        ev.effects = {**ev.effects, "follow_done": True}
+        d = E.MONTHLY_BY_KEY.get(f["key"])
+        if d is not None and hash01(seed, "follow", ev.id, f["key"]) < float(f.get("prob", 1.0)):
+            return d
+    return None
+
+
 def ensure_monthly_decision(db: Session, user_id: int, month: SimMonth) -> WorldEvent | None:
     """Garante UMA decisão (financeira ou pessoal) para o mês. Alterna o tipo mês a mês e não repete nos últimos 6 meses. Idempotente."""
     g = get_game(db, user_id, create=False)
@@ -697,6 +763,12 @@ def ensure_monthly_decision(db: Session, user_id: int, month: SimMonth) -> World
                                                   WorldEvent.key.in_(list(E.MONTHLY_BY_KEY))))
     if existing is not None:
         return existing
+    from backend.services import jail_service, life_service
+    if jail_service.in_jail(life_service.get_profile(db, user_id, create=False)):
+        return None                                           # preso(a): não há decisões até cumprir a pena
+    follow = _due_follow(db, user_id, ref, g.seed)
+    if follow is not None:
+        return _make_event(db, user_id, follow, ref, g.seed, _context(db, user_id, ref))
     recent = set(db.scalars(select(WorldEvent.key).where(WorldEvent.user_id == user_id,
                                                          WorldEvent.start_month >= budget_service.shift_month(ref, -6))))
     st = get_state(db, user_id, ref)
