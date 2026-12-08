@@ -15,8 +15,8 @@ class Settings(BaseSettings):
     # "production" liga as checagens de segurança de check_production() (segredo JWT forte etc.)
     environment: str = "development"
 
-    database_url: str = "postgresql://postgres.kqvpqbdupafpbasrytqw:-Simulainvest2205@aws-0-us-east-2.pooler.supabase.com:5432/postgres"
-    test_database_url: str = "postgresql://postgres.kqvpqbdupafpbasrytqw:-Simulainvest2205@aws-0-us-east-2.pooler.supabase.com:5432/postgres/simulador_test"
+    database_url: str = "postgresql+psycopg://simulador@localhost:5433/simulador"  # produção: DATABASE_URL no ambiente (Render), nunca no código
+    test_database_url: str = "postgresql+psycopg://simulador@localhost:5433/simulador_test"  # nunca apontar testes para o Supabase
 
     jwt_secret: str = "dev-secret-change-me"
     jwt_algorithm: str = "HS256"
