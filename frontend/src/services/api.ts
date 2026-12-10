@@ -1,5 +1,6 @@
 import { ACCOUNT_PATHS, gameStore } from "./gameStore";
 import { invalidateAll } from "./dataCache";
+import type { Origem } from "./origem";
 /** Cliente HTTP da API. Valores Decimal chegam como string e assim são mantidos. */
 export type Decimal = string;
 
@@ -465,8 +466,8 @@ async function rawRequest<T>(path: string, init: RequestInit): Promise<T> {
 }
 
 export const api = {
-  register: (email: string, name: string, password: string) =>
-    request<{ access_token: string }>("/auth/register", { method: "POST", body: JSON.stringify({ email, name, password }) }),
+  register: (email: string, name: string, password: string, origem?: Origem) =>
+    request<{ access_token: string }>("/auth/register", { method: "POST", body: JSON.stringify({ email, name, password, ...(origem ? { origem } : {}) }) }),
   login: (email: string, password: string) =>
     request<{ access_token: string }>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
   tutorialDone: () => request<User>("/auth/tutorial-done", { method: "POST", body: "{}" }),

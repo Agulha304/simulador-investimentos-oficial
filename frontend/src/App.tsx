@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { GameLayout } from "./components/GameLayout";
 import { HubLayout } from "./components/HubLayout";
 import { ProtectedRoute } from "./components/ProtectedRoute";
+import { VideoLink } from "./components/VideoLink";
 import { AuthPage } from "./pages/AuthPage";
 import { HubPage } from "./pages/HubPage";
 import { AuthProvider } from "./services/auth";
@@ -64,6 +65,7 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<AuthPage mode="login" />} />
           <Route path="/cadastro" element={<AuthPage mode="register" />} />
+          <Route path="/v/:codigo" element={<VideoLink />} />
           <Route path="/convite/:token" element={<InvitePage />} />
           <Route path="/esqueci-senha" element={<ForgotPasswordPage />} />
           <Route path="/redefinir-senha" element={<ResetPasswordPage />} />

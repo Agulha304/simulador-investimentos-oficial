@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../services/auth";
+import { getOrigem } from "../services/origem";
 
 export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const { user, login, register } = useAuth();
@@ -20,7 +21,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
     setBusy(true);
     try {
       if (isLogin) await login(email, password);
-      else await register(email, name, password);
+      else await register(email, name, password, getOrigem());
       navigate("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro inesperado");
