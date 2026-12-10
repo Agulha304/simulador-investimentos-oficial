@@ -37,6 +37,31 @@ def test_duplicate_email_and_login(client, auth_headers):
     assert r.status_code == 200 and r.json()["access_token"]
 
 
+def test_register_stores_signup_origin(client, db):
+    from backend.models import User
+    origem = {"source": "video", "medium": "shorts", "campaign": "s18", "content": "gancho_a.v2"}
+    r = client.post("/api/auth/register", json={"email": "bia@example.com", "name": "Bia", "password": "segredo123", "origem": origem})
+    assert r.status_code == 201, r.text
+    u = db.query(User).filter_by(email="bia@example.com").one()
+    assert (u.signup_source, u.signup_medium, u.signup_campaign, u.signup_content) == ("video", "shorts", "s18", "gancho_a.v2")
+
+
+def test_register_without_origin_keeps_columns_null(client, auth_headers, db):
+    from backend.models import User
+    u = db.query(User).filter_by(email="ana@example.com").one()
+    assert (u.signup_source, u.signup_medium, u.signup_campaign, u.signup_content) == (None, None, None, None)
+    r = client.post("/api/auth/register", json={"email": "caio@example.com", "name": "Caio", "password": "segredo123", "origem": None})
+    assert r.status_code == 201, r.text
+
+
+@pytest.mark.parametrize("bad", [{"campaign": "s 18"}, {"source": "<script>"}, {"medium": "a/b"}, {"content": "x" * 65}, {"campaign": ""}, {"campaign": 18}])
+def test_register_rejects_invalid_origin(client, db, bad):
+    from backend.models import User
+    r = client.post("/api/auth/register", json={"email": "dan@example.com", "name": "Dan", "password": "segredo123", "origem": bad})
+    assert r.status_code == 422
+    assert db.query(User).filter_by(email="dan@example.com").first() is None
+
+
 def test_requires_auth(client):
     assert client.get("/api/portfolio").status_code == 401
     assert client.get("/api/portfolio", headers={"Authorization": "Bearer lixo"}).status_code == 401

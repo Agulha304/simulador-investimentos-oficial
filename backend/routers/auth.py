@@ -15,7 +15,10 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 def register(body: RegisterRequest, db: DbSession):
     try:
-        user = auth_service.register_user(db, email=body.email, name=body.name, password=body.password)
+        user = auth_service.register_user(
+            db, email=body.email, name=body.name, password=body.password,
+            origin=body.origem.model_dump() if body.origem else None,
+        )
     except auth_service.EmailAlreadyRegisteredError:
         raise HTTPException(status.HTTP_409_CONFLICT, "E-mail já cadastrado") from None
     return TokenResponse(access_token=create_access_token(user.id))

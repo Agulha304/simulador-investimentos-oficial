@@ -19,6 +19,11 @@ class User(Base):
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))     # presença: última requisição autenticada (amigos online)
     tutorial_done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # tutorial da primeira partida concluído ou pulado
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # origem do cadastro (first-touch: UTM ou link curto /v/<código> de um vídeo); nulas quando não veio de link marcado
+    signup_source: Mapped[str | None] = mapped_column(String(64))
+    signup_medium: Mapped[str | None] = mapped_column(String(64))
+    signup_campaign: Mapped[str | None] = mapped_column(String(64), index=True)
+    signup_content: Mapped[str | None] = mapped_column(String(64))
 
     @property
     def tutorial_done(self) -> bool:

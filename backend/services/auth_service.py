@@ -27,12 +27,18 @@ def get_user_by_email(db: Session, email: str) -> User | None:
     return db.scalar(select(User).where(func.lower(User.email) == normalize_email(email)))
 
 
-def register_user(db: Session, *, email: str, name: str, password: str) -> User:
-    """Cria usuário + carteira + depósito do saldo inicial, atomicamente."""
+def register_user(db: Session, *, email: str, name: str, password: str, origin: dict[str, str | None] | None = None) -> User:
+    """Cria usuário + carteira + depósito do saldo inicial, atomicamente.
+    `origin` (opcional, já validado): source/medium/campaign/content do first-touch do cadastro."""
     if get_user_by_email(db, email):
         raise EmailAlreadyRegisteredError(email)
 
-    user = User(email=normalize_email(email), name=name.strip(), password_hash=hash_password(password))
+    origin = origin or {}
+    user = User(
+        email=normalize_email(email), name=name.strip(), password_hash=hash_password(password),
+        signup_source=origin.get("source"), signup_medium=origin.get("medium"),
+        signup_campaign=origin.get("campaign"), signup_content=origin.get("content"),
+    )
     db.add(user)
     db.flush()
 
