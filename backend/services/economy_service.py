@@ -426,6 +426,12 @@ def _activate(db: Session, ev: WorldEvent, ref: date) -> None:
                     career_hub.raise_salary(db, ev.user_id, job, budget_service.shift_month(ref, 1), fx["raise_pct"])
                     prof.last_raise_month = ref
                     life_service.log(db, ev.user_id, ref, "RAISE", f"Aumento de {fx['raise_pct']}% concedido ({ev.name})")
+    jo = fx.pop("job_offer", None)
+    if jo:
+        from backend.services import career_hub
+        off = career_hub.create_event_offer(db, ev.user_id, ref, ev.id, float(jo) if not isinstance(jo, bool) else 18.0)
+        if off:
+            ev.outcome = f"{ev.outcome or ''} O cargo: {off['title']} na {off['employer']} ({'remoto' if off.get('work_mode') == 'REMOTE' else 'presencial'}). Vá em Carreira para fechar o contrato (CLT ou PJ); se precisar, peça demissão do emprego atual.".strip()
     meet = fx.pop("meet", None)
     if meet:
         prof = life_service.get_profile(db, ev.user_id, create=False)
@@ -604,6 +610,19 @@ def consequences(fx: dict) -> list[str]:
     return out
 
 
+def _vary_effects(fx: dict, k: float) -> dict:
+    """Escala a intensidade dos efeitos (percentuais, valores e humor) por um fator sorteado: decisões iguais têm resultados diferentes."""
+    out = dict(fx)
+    for key in ("income_pct", "raise_pct"):
+        if isinstance(out.get(key), (int, float)) and out[key]:
+            out[key] = round(out[key] * k, 1)
+    if out.get("life"):
+        out["life"] = {a: (int(round(v * k)) or (1 if v > 0 else -1 if v < 0 else 0)) for a, v in out["life"].items()}
+    if out.get("oneoff"):
+        out["oneoff"] = [{**o, "amount": round(o["amount"] * (k if o.get("kind") == "EXPENSE" else 1 / k if k else 1), 2)} for o in out["oneoff"]]
+    return out
+
+
 def _resolve(db: Session, ev: WorldEvent, option_key: str, month_ref: date, seed: int) -> WorldEvent:
     d = E.CATALOG_BY_KEY[ev.key]
     opt = next((o for o in d.options if o.key == option_key), None)
@@ -615,7 +634,14 @@ def _resolve(db: Session, ev: WorldEvent, option_key: str, month_ref: date, seed
         if r < acc:
             chosen = oc
             break
-    fx = dict(chosen.effects)
+    fx = _vary_effects(dict(chosen.effects), 0.65 + 0.85 * hash01(seed, "var", ev.key, ev.id, option_key))      # a mesma escolha não rende sempre o mesmo
+    outcome_text = chosen.text
+    jo = fx.pop("job_offer", None)
+    if jo:                                             # a proposta aparece já com o cargo; o contrato (CLT/PJ) é fechado em Carreira
+        from backend.services import career_hub
+        off = career_hub.create_event_offer(db, ev.user_id, month_ref, ev.id, float(jo))
+        if off:
+            outcome_text += f" O cargo: {off['title']} na {off['employer']} ({'remoto' if off.get('work_mode') == 'REMOTE' else 'presencial'}). Vá em Carreira > Procurar emprego para fechar o contrato (CLT ou PJ); se precisar, peça demissão do emprego atual."
     oneoff = list(fx.get("oneoff", []))
     if opt.cost:
         if ev.category == "BUSINESS":
@@ -631,7 +657,7 @@ def _resolve(db: Session, ev: WorldEvent, option_key: str, month_ref: date, seed
         fx["company_oneoff"] = {**co, **{k: round(co[k] * hf, 2) for k in ("amount", "payroll_mult") if k in co}}
     keep = {k: v for k, v in (ev.effects or {}).items() if k in ("loss", "partner_person_id", "claim_mult", "social_ctx", "helper")}
     summary = consequences({**fx, "oneoff": oneoff})
-    ev.effects, ev.choice, ev.outcome = {**fx, **keep, "summary": summary}, opt.key, chosen.text
+    ev.effects, ev.choice, ev.outcome = {**fx, **keep, "summary": summary}, opt.key, outcome_text
     ev.start_month = min(ev.start_month, month_ref)
     ev.end_month = budget_service.shift_month(month_ref, max(chosen.duration, 1) - 1)
     ev.status = "ACTIVE"

@@ -69,7 +69,7 @@ class ChildIn(BaseModel):
 
 def _person_out(db: Session, p, r: Relationship, person: Person) -> dict:
     return {"person_id": person.id, "name": person.name, "age": person.age, "personality": person.personality,
-            "interests": person.interests, "occupation": person.occupation, "income": str(person.income),
+            "interests": person.interests, "relevant": (person.preferences or {}).get("relevant"), "skills": (person.preferences or {}).get("skills") or {}, "occupation": person.occupation, "income": str(person.income),
             "assets": str(person.assets), "debts": str(person.debts), "finance_label": partners.finance_label(person), "wants_children": person.wants_children,
             "role": person.role, "alive": person.alive, "stage": r.stage, "affinity": r.affinity, "trust": r.trust, "compatibility": ls.compatibility(p, person, r.compat_bonus), "compat_bonus": r.compat_bonus, "gender": person.gender,
             "since_month": r.since_month.isoformat(), "stage_since": r.stage_since.isoformat(),
@@ -143,6 +143,7 @@ def _overview(db: Session, user_id: int) -> dict:
                        "free_hours_total": ls.free_hours(p)},
         "choices": {k: getattr(p, k) for k in R.LEVELS},
         "options": {k: list(v) for k, v in R.LEVELS.items()},
+        "district": {"key": __import__("backend.services.life_districts", fromlist=["x"]).of(p), "options": [{"key": k, "label": v[0], "traffic": v[1], "jobs": v[2]} for k, v in __import__("backend.services.life_districts", fromlist=["x"]).DISTRICTS.items()]},
         "housing": {"kind": p.housing_kind, "monthly_cost": str(p.housing_cost), "quality": ls.housing_quality(db, p)[0], "description": ls.housing_quality(db, p)[1],
                     "pending": ({"kind": p.pending_housing_kind, "monthly_cost": str(p.pending_housing_cost),
                                  "effective_month": p.pending_housing_month.isoformat()} if p.pending_housing_month else None)},
@@ -198,6 +199,26 @@ def interact(person_id: int, body: ActivityIn, user: CurrentUser, db: DbSession)
         react = getattr(r, "reaction", None) or {}
         out["result"] = {"story": r.last_story, "person_id": person_id, "reaction": react.get("key"), "reaction_text": react.get("text"), "delta": react.get("delta")}
         return out
+    return _run(db, go)
+
+
+class DistrictIn(BaseModel):
+    district: str
+
+
+@router.put("/district")
+def district(body: DistrictIn, user: CurrentUser, db: DbSession):
+    def go():
+        ls.set_district(db, user.id, bs.ensure_setup(db, user.id), body.district)
+        return _overview(db, user.id)
+    return _run(db, go)
+
+
+@router.post("/people/{person_id}/collaborate")
+def collaborate(person_id: int, user: CurrentUser, db: DbSession):
+    def go():
+        res = ls.collaborate(db, user.id, bs.ensure_setup(db, user.id), person_id)
+        return {**_overview(db, user.id), "result": {"story": res["message"], "person_id": person_id}}
     return _run(db, go)
 
 

@@ -120,7 +120,7 @@ function Painter({ v, busy, run }: PV) {
 }
 
 function Musician({ v, busy, run }: PV) {
-  const [bandName, setBandName] = useState(""), [style, setStyle] = useState("rock"), [theme, setTheme] = useState("amor"), [scope, setScope] = useState<"BAND" | "SOLO">(v.band ? "BAND" : "SOLO");
+  const [songTitle, setSongTitle] = useState(""), [bandName, setBandName] = useState(""), [style, setStyle] = useState("rock"), [theme, setTheme] = useState("amor"), [scope, setScope] = useState<"BAND" | "SOLO">(v.band ? "BAND" : "SOLO");
   const works = v.works.filter((w) => w.work === "SONG" || w.work === "ALBUM");
   return (
     <>
@@ -144,12 +144,13 @@ function Musician({ v, busy, run }: PV) {
         ) : (
           <>
             <div className="row between"><b>{v.band.name} · {v.band.style_name}</b><span className="chip">reputação {v.band.reputation} · qualidade {v.band.quality}</span></div>
-            <ul className="list-plain">{v.band.members.map((m, i) => <li key={i}><span>{m.name} — {v.catalog.instruments.find((x) => x.key === m.instrument)?.name ?? m.instrument}</span><span className="muted small">habilidade {m.skill}</span></li>)}</ul>
+            <ul className="list-plain">{v.band.members.map((m, i) => <li key={i}><span>{m.name} — {v.catalog.instruments.find((x) => x.key === m.instrument)?.name ?? m.instrument}</span><span className="row-gap"><span className="muted small">habilidade {m.skill}</span>{(m as { key?: string }).key && <button className="btn danger small" disabled={busy} onClick={() => window.confirm(`Tirar ${m.name} da banda? Ele(a) pode reagir mal.`) && void run(`/band/member/${(m as { key?: string }).key}`, "DELETE")}>Tirar</button>}</span></li>)}</ul>
             <span className="muted small">{v.band.gigs} shows · {v.band.songs} músicas. Chame músicos do mercado ou conhecidos seus (eles podem recusar).</span>
             <div className="cols-2">
               <div><b className="small">Músicos do mercado</b>{v.market_musicians.map((m) => <div key={m.key} className="row between small"><span>{m.name} · {v.catalog.instruments.find((x) => x.key === m.instrument)?.name} · hab. {m.skill}</span><button className="btn small" disabled={busy} onClick={() => void run("/band/recruit", "POST", { key: m.key })}>Convidar</button></div>)}</div>
               <div><b className="small">Conhecidos seus</b>{v.friend_musicians.length === 0 ? <p className="muted small">Nenhum conhecido toca.</p> : v.friend_musicians.map((m) => <div key={m.key} className="row between small"><span>{m.name} · {v.catalog.instruments.find((x) => x.key === m.instrument)?.name} · hab. {m.skill}</span><button className="btn small" disabled={busy} onClick={() => void run("/band/recruit", "POST", { key: m.key })}>Chamar</button></div>)}</div>
             </div>
+            <button className="btn small" disabled={busy} onClick={() => void run("/band/rehearse", "POST")}>🎸 Ensaiar com a banda (8h)</button>
             <button className="btn danger small" disabled={busy} onClick={() => window.confirm("Encerrar a banda?") && void run("/band", "DELETE")}>Encerrar a banda</button>
           </>)}
       </section>
@@ -157,10 +158,11 @@ function Musician({ v, busy, run }: PV) {
         <section className="card stack">
           <h3> Criar música e álbum</h3>
           <div className="row-gap" style={{ flexWrap: "wrap" }}>
+            <label>Nome da música<input placeholder="(opcional)" maxLength={60} value={songTitle} onChange={(e) => setSongTitle(e.target.value)} /></label>
             <label>Em nome de<select value={scope} onChange={(e) => setScope(e.target.value as "BAND" | "SOLO")}><option value="BAND" disabled={!v.band}>Banda</option><option value="SOLO">Carreira solo</option></select></label>
             <label>Estilo<select value={style} onChange={(e) => setStyle(e.target.value)}>{v.catalog.styles.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}</select></label>
             <label>Tema<select value={theme} onChange={(e) => setTheme(e.target.value)}>{v.catalog.themes.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}</select></label>
-            <button className="btn primary small" disabled={busy} onClick={() => void run("/song", "POST", { scope, style, theme })}>Compor (12h)</button>
+            <button className="btn primary small" disabled={busy} onClick={() => void run("/song", "POST", { scope, style, theme, title: songTitle.trim() || undefined })}>Compor (12h)</button>
             <button className="btn small" disabled={busy} onClick={() => void run("/album", "POST", { scope, mode: "INDIE" })}>Álbum independente (R$ 14 mil)</button>
             <button className="btn small ghost" disabled={busy} onClick={() => void run("/album", "POST", { scope, mode: "LABEL" })}>Álbum pela gravadora</button>
           </div>

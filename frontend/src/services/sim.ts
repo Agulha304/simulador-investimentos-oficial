@@ -3,6 +3,7 @@ import { request } from "./api";
 
 export interface Attrs { charisma?: number; popularity?: number; study?: number; study_hours_day?: number; health: number; wellbeing: number; quality: number; satisfaction: number; social: number; financial_stability: number; free_hours_left: number; free_hours_total: number }
 export interface Rel {
+  relevant?: "politico" | "influencer" | null; skills?: { instrument?: { name: string; skill: number } };
   role: "MOTHER" | "FATHER" | "BROTHER" | "SISTER" | null; alive: boolean;
   gender: "M" | "F"; compat_bonus: number; finance_label: string; person_id: number; name: string; age: number; personality: string; interests: string[]; occupation: string; income: string;
   assets: string; debts: string; wants_children: number; stage: string; affinity: number; trust: number; compatibility: number;
@@ -24,7 +25,7 @@ export interface ChildTry {
 }
 export interface Life {
   month: string; character: { name: string; age_years: number; gender: string; interested_in: string }; career: Career; attributes: Attrs; choices: Record<string, string>;
-  options: Record<string, string[]>; housing: { quality: number; description: string; kind: string; monthly_cost: string; pending: { kind: string; monthly_cost: string; effective_month: string } | null };
+  options: Record<string, string[]>; district?: { key: string; options: { key: string; label: string; traffic: number; jobs: number }[] }; housing: { quality: number; description: string; kind: string; monthly_cost: string; pending: { kind: string; monthly_cost: string; effective_month: string } | null };
   pregnancy_due_month: string | null; child_try: ChildTry; relationships: Rel[]; children: Kid[]; expenses: FamExpense[]; family_expense_total: string;
   activities: { key: string; label: string; cost: number; hours: number }[]; interactions: { key: string; label: string; cost: number; hours: number }[];
   history: { month: string; kind: string; text: string }[];
@@ -127,12 +128,13 @@ export interface BudgetImpact {
   effects: { label: string; text: string; spend: string | null; level: string | null; health: number; wellbeing: number; satisfaction: number; quality: number }[];
 }
 
-export interface HubJob { id: number; title: string; employer: string; field: string; field_label: string; kind: "CLT" | "PJ"; level_name: string; net: string; hired_net: string; since: string; until: string | null; status: "ACTIVE" | "PENDING" | "ENDED"; in_resume: boolean; hours: number; perks: string[]; end_reason: string | null; can_raise?: boolean; raise_note?: string | null; raise_ready_in?: number }
+export interface HubJob { popularity?: number; id: number; title: string; employer: string; field: string; field_label: string; kind: "CLT" | "PJ"; level_name: string; net: string; hired_net: string; since: string; until: string | null; status: "ACTIVE" | "PENDING" | "ENDED"; in_resume: boolean; hours: number; perks: string[]; end_reason: string | null; can_raise?: boolean; raise_note?: string | null; raise_ready_in?: number }
 export interface JobOffer extends JobOfferWorld { key: string; field: string; field_label: string; level: number; level_name: string; need: number; title: string; employer: string; chance: number; applied: string | null; clt: { net: number; gross: number; vr: number; health_plan: boolean; fgts_month: number }; pj: { net: number; hours?: number } }
 export interface JobOfferWorld { country?: string; country_name?: string; flag?: string; work_mode?: "REMOTE" | "ONSITE"; needs_move?: boolean;
   intl?: { currency: string; symbol: string; net_local: number; net_brl: string; income_tax: number; rate: string } }
 export interface HubApplication { id: number; title: string; employer: string; status: "APPROVED" | "REJECTED" | "ACCEPTED"; chance: number; offer: JobOffer; can_accept: boolean }
 export interface CareerHub {
+  praises?: { id: number; text: string; field: string; in_resume: boolean }[];
   month: string; field: { key: string | null; label: string | null; emoji: string | null; outlook: string | null; growth_pct: number | null; next_raise: string | null };
   salary: string; jobs: HubJob[]; fgts_balance: string; fgts_can_withdraw: boolean; work_level: string; work_options: string[]; jail?: { months_left: number; sentence: number; record: boolean }; free_hours: number;
   resume_scores: Record<string, { score: number; label: string; emoji: string }>; resume_items: { kind: string; name: string; points: number }[];
@@ -157,6 +159,8 @@ export const sim = {
   careerAccept: (id: number, kind: string, replace_job_id?: number) => request<CareerHub>(`/career/applications/${id}/accept`, post({ kind, replace_job_id })),
   careerQuit: (id: number) => request<CareerHub>(`/career/jobs/${id}/quit`, post()),
   careerResume: (kind: string, id: number, in_resume: boolean) => request<CareerHub>("/career/resume", put({ kind, id, in_resume })),
+  careerSocialize: (jobId: number) => request<CareerHub>(`/career/jobs/${jobId}/socialize`, post()),
+  careerPraise: (id: number, in_resume: boolean) => request<CareerHub>(`/career/praises/${id}`, put({ in_resume })),
   careerWork: (work_level: string) => request<CareerHub>("/career/work", put({ work_level })),
   careerAskRaise: (jobId?: number) => request<CareerHub>(jobId != null ? `/career/jobs/${jobId}/raise/ask` : "/career/raise/ask", post()),
   careerFgts: () => request<CareerHub>("/career/fgts/withdraw", post()),
@@ -212,6 +216,8 @@ export const sim = {
   putGameSimParams: (id: number, p: Partial<SimParams>) => request<{ game: string; params: SimParams }>(`/games/${id}/sim-params`, put(p)),
   lifeChoices: (c: Record<string, string>) => request<Life>("/life/choices", put(c)),
   lifeActivity: (key: string) => request<Life>("/life/activities", post({ key })),
+  lifeDistrict: (district: string) => request<Life>("/life/district", put({ district })),
+  lifeCollaborate: (id: number) => request<Life>(`/life/people/${id}/collaborate`, post()),
   lifeInteract: (id: number, key: string) => request<Life>(`/life/people/${id}/interact`, post({ key })),
   lifeRelationship: (id: number, action: string) => request<Life>(`/life/people/${id}/relationship`, post({ action })),
   lifeFinances: (id: number, mode: string, contribution_pct?: string) => request<Life>(`/life/people/${id}/finances`, put({ mode, contribution_pct })),

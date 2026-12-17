@@ -77,7 +77,7 @@ def train(db: Session, user_id: int, month: SimMonth, discipline: str, instrumen
     elif discipline == "music":
         name = "Aulas de música (teoria e prática geral)"
     key = f"train:{discipline}:{spec or 'geral'}:{ref:%Y-%m}"
-    if (p.data or {}).get(key):
+    if (p.data or {}).get(key) and discipline != "music":              # aulas de música podem se repetir no mês (cada uma gasta horas e dinheiro)
         raise ConflictError("você já fez essa aula neste mês")
     ls.spend_hours(_life(db, user_id), hours, name)
     _pay_cash(db, user_id, month, cost, name, "Educação")
@@ -86,7 +86,7 @@ def train(db: Session, user_id: int, month: SimMonth, discipline: str, instrumen
         real = gain * (1.0 - cur / 120)
         data = dict(p.data or {})
         data["inst_skill"] = {**inst_skills(p), spec: round(min(100.0, cur + real), 2)}
-        p.data = {**data, key: 1}
+        p.data = {**data, key: int((p.data or {}).get(key, 0)) + 1}
         _bump(p, "music", skill_d=1.0 * (1.0 - skill(p, "music") / 140))      # aula específica ensina um pouco da base também
         if not p.instrument:
             p.instrument = spec
@@ -238,21 +238,36 @@ def create_band(db: Session, user_id: int, month: SimMonth, name: str, style: st
     return b
 
 
+def _in_band(db: Session, user_id: int) -> tuple[set, set]:
+    """Chaves e nomes de quem já está na banda ativa (não pode aparecer de novo para ser chamado)."""
+    b = active_band(db, user_id)
+    ms = b.data["members"] if b else []
+    return {m.get("key") for m in ms if m.get("key")}, {m["name"] for m in ms}
+
+
 def market_musicians(db: Session, user_id: int, ref: date) -> list[dict]:
     seed = _seed(db, user_id)
     insts = list(AR.INSTRUMENTS)
-    return [AR.draw_musician(seed, ref, i, insts[int(hash01("bmi", seed, ref.isoformat(), i) * len(insts))]) for i in range(8)]
+    keys, names = _in_band(db, user_id)
+    pool = [AR.draw_musician(seed, ref, i, insts[int(hash01("bmi", seed, ref.isoformat(), i) * len(insts))]) for i in range(8)]
+    return [c for c in pool if c["key"] not in keys and c["name"] not in names]
 
 
 def friend_musicians(db: Session, user_id: int) -> list[dict]:
     seed = _seed(db, user_id)
     out, insts = [], list(AR.INSTRUMENTS)
+    keys, _names = _in_band(db, user_id)
     for r in db.scalars(select(Relationship).where(Relationship.user_id == user_id, Relationship.stage != "ENDED").order_by(Relationship.id)):
         pe = db.get(Person, r.person_id)
-        if pe is None or not pe.alive or hash01("friend-plays", seed, pe.id) > 0.45:        # só parte dos conhecidos toca algum instrumento
+        has_inst = bool(((pe.preferences or {}).get("skills") or {}).get("instrument")) if pe is not None else False
+        if pe is None or not pe.alive or f"F{pe.id}" in keys or (not has_inst and hash01("friend-plays", seed, pe.id) > 0.45):        # só parte dos conhecidos toca algum instrumento
             continue
         inst = insts[int(hash01("friend-inst", seed, pe.id) * len(insts))]
-        out.append({"key": f"F{pe.id}", "person_id": pe.id, "name": pe.name, "instrument": inst, "skill": int(20 + 55 * hash01("friend-skill", seed, pe.id)),
+        sk = int(38 + 47 * hash01("friend-skill", seed, pe.id))
+        known = ((pe.preferences or {}).get("skills") or {}).get("instrument")
+        if known and known["name"] in AR.INSTRUMENTS:
+            inst, sk = known["name"], int(known["skill"])
+        out.append({"key": f"F{pe.id}", "person_id": pe.id, "name": pe.name, "instrument": inst, "skill": max(38, sk),      # quem toca, toca ao menos de forma minimamente boa
                     "ask": 0, "affinity": r.affinity})
     return out
 
@@ -283,7 +298,81 @@ def recruit(db: Session, user_id: int, month: SimMonth, key: str) -> dict:
     ms.append({"key": key, "name": cand["name"], "instrument": cand["instrument"], "skill": cand["skill"], "source": "FRIEND" if key.startswith("F") else "MARKET"})
     _upd(band, members=ms)
     ls.log(db, user_id, ref, "BAND_JOIN", f"{cand['name']} entrou na banda {band.name}")
+    if cand.get("person_id"):
+        _touch_affinity(db, user_id, cand["person_id"], +8)
     return {"joined": True, "message": f"{cand['name']} entrou na banda!"}
+
+
+def _touch_affinity(db: Session, user_id: int, person_id: int, delta: int) -> None:
+    r = db.scalar(select(Relationship).where(Relationship.user_id == user_id, Relationship.person_id == person_id))
+    if r is not None:
+        r.affinity = max(0, min(100, r.affinity + delta))
+
+
+def remove_member(db: Session, user_id: int, month: SimMonth, key: str) -> dict:
+    """Tirar alguém da banda: pode reagir mal (afinidade cai, e o ex-integrante pode virar problema para a banda)."""
+    require_open(month)
+    band = active_band(db, user_id)
+    if band is None:
+        raise ConflictError("você não tem banda")
+    ms = list(band.data["members"])
+    m = next((x for x in ms if x.get("key") == key and x.get("source") != "YOU"), None)
+    if m is None:
+        raise NotFoundError("integrante não encontrado")
+    ms.remove(m)
+    seed = _seed(db, user_id)
+    ref = month.ref_month
+    bad = hash01("remove-react", seed, band.id, key, ref.isoformat()) < 0.55
+    msg = f"{m['name']} saiu da banda."
+    if bad:
+        if key.startswith("F") and key[1:].isdigit():
+            _touch_affinity(db, user_id, int(key[1:]), -18)
+        _upd(band, reputation=round(max(0.0, float(band.data["reputation"]) - 3), 2), feud=band.data.get("feud", 0) + 1)
+        _life(db, user_id).satisfaction = ls._clamp(_life(db, user_id).satisfaction - 3)
+        msg = f"{m['name']} ficou furioso(a) ao ser tirado(a) da banda e espalhou fofoca sobre você (reputação e satisfação caíram)."
+    elif key.startswith("F") and key[1:].isdigit():
+        _touch_affinity(db, user_id, int(key[1:]), -5)
+    _upd(band, members=ms)
+    ls.log(db, user_id, ref, "BAND_KICK", msg)
+    db.flush()
+    return {"removed": True, "message": msg}
+
+
+def rehearse(db: Session, user_id: int, month: SimMonth) -> dict:
+    """Ensaio extra com a banda: sobe a qualidade; pode animar (bem-estar, afinidade) ou desgastar, conforme o clima da banda."""
+    require_open(month)
+    band = active_band(db, user_id)
+    if band is None:
+        raise ConflictError("você não tem banda")
+    ref = month.ref_month
+    key = f"rehearse:{ref:%Y-%m}"
+    p = profile(db, user_id, lock=True)
+    n = int((p.data or {}).get(key, 0))
+    if n >= 3:
+        raise ConflictError("a banda já ensaiou o bastante neste mês")
+    ls.spend_hours(_life(db, user_id), 8, f"Ensaio da banda {band.name}")
+    p.data = {**(p.data or {}), key: n + 1}
+    seed = _seed(db, user_id)
+    mood = hash01("rehearse-mood", seed, band.id, ref.isoformat(), n)
+    lp = _life(db, user_id)
+    _upd(band, rehearsal=min(15, band.data.get("rehearsal", 0) + 1.5))
+    if band.data.get("feud", 0) > 0 and mood < 0.4:
+        lp.wellbeing = ls._clamp(lp.wellbeing - 3)
+        lp.satisfaction = ls._clamp(lp.satisfaction - 3)
+        msg = "O ensaio rendeu, mas a tensão na banda pesou: brigas e silêncios. Bem-estar e satisfação caíram."
+    elif mood < 0.2:
+        lp.wellbeing = ls._clamp(lp.wellbeing - 2)
+        msg = "Ensaio cansativo: a qualidade subiu, mas todo mundo saiu exausto."
+    else:
+        lp.wellbeing = ls._clamp(lp.wellbeing + 2)
+        lp.satisfaction = ls._clamp(lp.satisfaction + 2)
+        for m in band.data["members"]:
+            if str(m.get("key", "")).startswith("F") and m["key"][1:].isdigit():
+                _touch_affinity(db, user_id, int(m["key"][1:]), +3)
+        msg = "Ensaio animado! A qualidade da banda subiu, e o bem-estar e a satisfação também."
+    ls.log(db, user_id, ref, "BAND_REHEARSAL", msg)
+    _resync(db, user_id, month)
+    return {"message": msg}
 
 
 def disband(db: Session, user_id: int, month: SimMonth) -> None:
@@ -295,7 +384,7 @@ def disband(db: Session, user_id: int, month: SimMonth) -> None:
     _resync(db, user_id, month)
 
 
-def create_song(db: Session, user_id: int, month: SimMonth, scope: str, style: str, theme: str) -> dict:
+def create_song(db: Session, user_id: int, month: SimMonth, scope: str, style: str, theme: str, title: str | None = None) -> dict:
     require_open(month)
     ref = month.ref_month
     p = profile(db, user_id, lock=True)
@@ -320,7 +409,7 @@ def create_song(db: Session, user_id: int, month: SimMonth, scope: str, style: s
         db.flush()
         return {"created": False, "message": "A ideia não veio desta vez. Tente de novo (de outro jeito, ou outro mês)."}
     q = AR.clamp(q_base * 0.75 + 25 * hash01("song-q", seed, user_id, ref.isoformat(), n) + (4 if style in ("pop", "sertanejo", "funk") else 0))
-    title = f"{AR.THEMES[theme]} {['ao Luar', 'sem Fim', 'de Domingo', 'em Chamas', 'da Rua', 'do Coração'][n % 6]}"
+    title = (title or "").strip()[:60] or f"{AR.THEMES[theme]} {['ao Luar', 'sem Fim', 'de Domingo', 'em Chamas', 'da Rua', 'do Coração'][n % 6]}"
     w = _add(db, user_id, "WORK", title, ref, status="PROMO", work="SONG", scope=scope, style=style, theme=theme, quality=round(q, 1), band_id=band.id if band else None, royalty=0.0, months_left=0)
     dec = _add(db, user_id, "DECISION", f"Como divulgar “{title}”?", ref, status="OPEN", work_id=w.id, work="SONG",
                options=[{"key": k, "label": v[0], "cost": v[1], "desc": v[2]} for k, v in AR.SONG_PROMO.items()])
@@ -597,11 +686,33 @@ def process_month(db: Session, lp, ref: date) -> None:
             gone = ms.pop(1 + int(hash01("band-quit-who", seed, band.id, ref.isoformat()) * (len(ms) - 1)))
             ls.log(db, user_id, ref, "BAND_LEAVE", f"{gone['name']} saiu da banda {band.name}")
         for m in ms:
-            if m.get("source") != "YOU":
-                m["skill"] = round(min(100, m["skill"] + 0.25), 1)
-            else:
-                m["skill"] = round(msk(p), 1)
-        _upd(band, members=ms, reputation=round(max(0.0, rep - 0.5), 2), rehearsal=min(8, band.data.get("rehearsal", 0) + 0.5))
+            if str(m.get("key", "")).startswith("F") and m["key"][1:].isdigit():
+                _touch_affinity(db, user_id, int(m["key"][1:]), +2)               # tocar junto aproxima
+        if len(ms) > 1 and hash01("band-fight", seed, band.id, ref.isoformat()) < 0.07:
+            who = ms[1 + int(hash01("band-fight-who", seed, band.id, ref.isoformat()) * (len(ms) - 1))]
+            _upd(band, feud=band.data.get("feud", 0) + 1)
+            ls.log(db, user_id, ref, "BAND_FIGHT", f"{who['name']} brigou com você por causa dos rumos da banda {band.name}")
+            if str(who.get("key", "")).startswith("F") and who["key"][1:].isdigit():
+                _touch_affinity(db, user_id, int(who["key"][1:]), -6)
+            if band.data.get("feud", 0) >= 3 and hash01("band-oust", seed, band.id, ref.isoformat()) < 0.3:
+                ls.log(db, user_id, ref, "BAND_OUSTED", f"A banda {band.name} se desfez: os integrantes se juntaram para tirar você")
+                band.status = "ENDED"
+                db.flush()
+                band = None
+        if band is not None:
+            for m in ms:
+                if m.get("source") != "YOU":
+                    m["skill"] = round(min(100, m["skill"] + 0.25), 1)
+                else:
+                    m["skill"] = round(msk(p), 1)
+    if band is not None:
+        _upd(band, members=ms, feud=max(0, band.data.get("feud", 0) - (1 if hash01("feud-fade", seed, band.id, ref.isoformat()) < 0.3 else 0)), reputation=round(max(0.0, rep - 0.5), 2), rehearsal=min(8, band.data.get("rehearsal", 0) + 0.5))
+    for w in items(db, user_id, "WORK"):
+        if w.data.get("work") == "SONG" and w.status == "PUBLISHED" and w.created_month <= shift_month(ref, -3) and hash01("viral", seed, w.id, ref.isoformat()) < 0.012:
+            boost = round(120 + 400 * hash01("viral-b", seed, w.id, ref.isoformat()), 0)
+            _upd(w, royalty=round(float(w.data.get("royalty", 0)) + boost, 2), months_left=max(w.data.get("months_left", 0), 4))
+            _bump(p, "music", fame_d=6)
+            ls.log(db, user_id, ref, "SONG_VIRAL", f"🔥 “{w.name}” viralizou do nada! Fama em alta e royalties extras (+{boost:.0f}/mês)")
     for w in items(db, user_id, "WORK"):
         if w.data.get("royalty", 0) > 1 and w.data.get("months_left", 0) > 0 and w.status == "PUBLISHED":
             _income(db, user_id, ref, f"Royalties — {w.name}", w.data["royalty"])

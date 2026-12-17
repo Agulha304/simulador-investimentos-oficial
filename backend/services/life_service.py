@@ -182,13 +182,19 @@ def _generate_person(db: Session, p: LifeProfile, month: date, seq: int, interes
     u = p.user_id
     used = _used_first_names(db, u)
     attempt = first = gender = None
-    for k in range(60):
-        attempt = seq * 61 + k
+    import random as _random
+    used_last = {n.split()[-1].lower() for n in db.scalars(select(Person.name).where(Person.user_id == u))}
+    used_occ = [o for o in db.scalars(select(Person.occupation).where(Person.user_id == u).order_by(Person.id.desc()).limit(8))]
+    for k in range(80):
+        attempt = _random.randrange(1, 10**9)                                   # sorteio de verdade a cada pessoa nova (nome, sobrenome, condição, interesses…)
         gender = p.interested_in if p.interested_in in ("M", "F") else R.pick(["M", "F"], "gender", u, attempt)
         first = R.pick(R.NAMES[gender], "name", u, attempt)
         if first.lower() not in used:
             break
-    last = R.pick(R.LAST_NAMES, "last", u, attempt)
+    for _ in range(30):
+        last = R.pick(R.LAST_NAMES, "last", u, attempt + _)
+        if last.lower() not in used_last:
+            break
     name = f"{first} {last}"
     age = _pick_age(p, u, attempt)
     interests = [interest_hint] if interest_hint else []
@@ -196,6 +202,14 @@ def _generate_person(db: Session, p: LifeProfile, month: date, seq: int, interes
         it = R.pick(R.INTERESTS, "int", u, attempt, i)
         if it not in interests:
             interests.append(it)
+    # habilidades: em shows, festas e aulas de música/dança é bem mais provável achar quem toca um instrumento
+    w = (where or "").lower()
+    music_place = any(k in w for k in ("show", "festa", "balada", "dança", "música", "concerto", "banda"))
+    skills = {}
+    if _random.random() < (0.5 if music_place else 0.1):
+        from backend.services import artist_rules as _AR
+        inst = _random.choice(list(_AR.INSTRUMENTS))
+        skills["instrument"] = {"name": inst, "skill": _random.randint(38, 85)}
     r = R.hash01("job", u, attempt)
     if age >= 62 and r < 0.55:
         occ_m, occ_f, base = R.RETIRED
@@ -204,23 +218,68 @@ def _generate_person(db: Session, p: LifeProfile, month: date, seq: int, interes
     elif r > 0.965:
         occ_m, occ_f, base = R.JOBSEEKER
     else:
-        occ_m, occ_f, base = R.pick(R.OCCUPATIONS, "occ", u, attempt)
+        for _ in range(12):
+            occ_m, occ_f, base = R.pick(R.OCCUPATIONS, "occ", u, attempt + _)
+            if (occ_m if gender == "M" else occ_f) not in used_occ:
+                break
     income = quantize_money(Decimal(base) * Decimal(str(round(0.8 + R.hash01("inc", u, attempt) * 0.5, 2))))
     assets, debts, _label = _financial_profile(income, u, attempt)
     person = Person(
         user_id=u, name=name, gender=gender, age=age, personality=R.pick(R.PERSONALITIES, "pers2", u, attempt), interests=interests,
         occupation=occ_m if gender == "M" else occ_f, income=income, assets=assets, debts=debts,
         sociability=_clamp(20 + R.hash01("soc", u, attempt) * 75), wants_children=_clamp(R.hash01("kids", u, attempt) * 100),
-        preferences={"likes": interests, "met_at": where or ""}, met_month=month)
+        preferences={"likes": interests, "met_at": where or "", "skills": skills}, met_month=month)
     db.add(person)
     db.flush()
     return person
+
+
+RELEVANT = [("Vereador(a)", "politico", 12000), ("Deputado(a)", "politico", 34000), ("Influenciador(a) digital", "influencer", 15000),
+            ("Criador(a) de conteúdo", "influencer", 9000), ("Streamer", "influencer", 11000)]
+
+
+def collaborate(db: Session, user_id: int, month: SimMonth, person_id: int) -> dict:
+    """Colaborar com uma pessoa relevante que você já conhece (político ou influenciador): sobe popularidade e carisma, e reforça o laço."""
+    budget_service.require_open(month)
+    p = get_profile(db, user_id, lock=True)
+    r = get_relationship(db, user_id, person_id, lock=True)
+    per = db.get(Person, person_id)
+    kind = ((per.preferences or {}).get("relevant") if per else None)
+    if not kind:
+        raise ConflictError("essa pessoa não tem alcance para uma colaboração")
+    if r.affinity < 40 or r.stage == "ENDED":
+        raise ConflictError(f"{per.name} só colabora com quem tem afinidade de pelo menos 40 (hoje: {r.affinity})")
+    _use_hours(p, 8, f"Colaboração com {per.name}")
+    from backend.services import social_service
+    import random
+    ok = random.random() < 0.55 + r.affinity / 250
+    r.affinity = _clamp(r.affinity + (4 if ok else -3))
+    if ok:
+        social_service.add_xp(p, 25 if kind == "influencer" else 18)         # carisma (alimenta popularidade, política, arte e canais)
+        from backend.models import ArtistProfile
+        ap = db.scalar(select(ArtistProfile).where(ArtistProfile.user_id == user_id))
+        if ap is not None:
+            from backend.services.artist_core import _bump
+            for disc in ("music", "acting", "painting"):
+                _bump(ap, disc, fame_d=3 if kind == "influencer" else 1.5)
+        msg = f"A colaboração com {per.name} deu certo: seu carisma e sua fama subiram, e você ganhou visibilidade."
+    else:
+        _hit_mood(p, -1, -1)
+        msg = f"A colaboração com {per.name} não engrenou desta vez. Vocês ainda se dão bem."
+    log(db, user_id, month.ref_month, "COLLAB", msg, person_id=person_id)
+    db.flush()
+    return {"message": msg}
 
 
 def meet_person(db: Session, p: LifeProfile, month: date, *, where: str, interest: str | None = None) -> Person:
     """Conhece alguém novo (atividade, faculdade ou uma decisão do mês): vira conhecido(a) e fica registrado."""
     p.activity_seq += 1
     met = _generate_person(db, p, month, p.activity_seq, interest, where=where)
+    import random
+    if random.random() < 0.05 + (0.04 if any(k in where.lower() for k in ("networking", "evento", "show", "festa", "balada")) else 0):    # às vezes é alguém influente
+        occ, kind, inc = random.choice(RELEVANT)
+        met.occupation, met.income = occ, Decimal(inc)
+        met.preferences = {**(met.preferences or {}), "relevant": kind}
     db.add(Relationship(user_id=p.user_id, person_id=met.id, stage="ACQUAINTANCE", affinity=20 + min(10, compatibility(p, met) // 10), trust=20,
                         since_month=month, stage_since=month))
     log(db, p.user_id, month, "MET", f"Você conheceu {met.name} ({met.occupation.lower()}, {met.age} anos) {where}", person_id=met.id)
@@ -279,7 +338,7 @@ def do_activity(db: Session, user_id: int, month: SimMonth, key: str) -> Activit
     met = None
     from backend.services import social_service
     social_service.add_xp(p, 2)                                                   # sair e conversar dá carisma
-    chance = a["meets"] * (0.6 + p.social / 100) * social_service.charisma_factor(p)
+    chance = min(0.95, a["meets"] * (0.6 + p.social / 100) * social_service.charisma_factor(p) * (0.7 + a["hours"] / 20))      # quanto mais longa a atividade, mais chance de conhecer alguém
     if R.hash01("meet", user_id, month.ref_month.isoformat(), p.activity_seq, key) < chance:
         met = meet_person(db, p, month.ref_month, where=f"em: {a['label']}", interest=a.get("interest"))
     db.flush()
@@ -969,6 +1028,9 @@ def enroll_degree(db: Session, user_id: int, month: SimMonth, field: str, uni_ke
         raise ConflictError("limite de formações atingido")
     if p.country != "BR":
         raise ConflictError("as faculdades brasileiras exigem que você more no Brasil (volte, ou faça um intercâmbio)")
+    from backend.services import life_districts as LD
+    if uni.state not in (LD.of(p), "—"):
+        raise ConflictError(f"a {uni.short} fica em {LD.DISTRICTS.get(uni.state, (uni.state,))[0]}: você mora em {LD.DISTRICTS[LD.of(p)][0]}. Mude-se para lá (Vida pessoal > Moradia) ou escolha uma faculdade do seu distrito/aberta")
     ref = month.ref_month
     attempts = dict(p.uni_attempts or {})
     akey = f"{uni.key}:{field}"
@@ -978,7 +1040,7 @@ def enroll_degree(db: Session, user_id: int, month: SimMonth, field: str, uni_ke
         raise ConflictError(f"você foi reprovado(a) no vestibular da {uni.short}: nova tentativa em {wait} {'mês' if wait == 1 else 'meses'}")
     from backend.services import career_hub
     prep, _ = career_hub.resume_score(db, user_id, field, ref)
-    prep = max(0.0, min(100.0, prep + 0.6 * (float(p.study if p.study is not None else 20.0) - 20.0)))      # estudar por conta própria ajuda no vestibular
+    prep = max(0.0, min(100.0, prep))      # o estudo por conta própria já entra no resume_score
     chance = uni_rules.admission_chance(uni, prep)
     if R.hash01("vestibular", user_id, uni.key, field, ref.isoformat()) >= chance:
         attempts[akey] = ref.isoformat()
@@ -1142,6 +1204,25 @@ def move(db: Session, user_id: int, month: SimMonth, *, kind: str, monthly_cost:
     p.pending_housing_month = budget_service.shift_month(month.ref_month, 1)
     log(db, user_id, month.ref_month, "MOVE_PLANNED", f"Mudança de residência agendada para {p.pending_housing_month:%m/%Y}" + (f": {desc}" if desc else ""))
     db.flush()
+    return p
+
+
+def set_district(db: Session, user_id: int, month: SimMonth, key: str) -> LifeProfile:
+    """Muda de distrito: custa a mudança, altera trânsito, vagas presenciais e quais faculdades dá para cursar."""
+    from backend.services import life_districts as LD, career_hub
+    budget_service.require_open(month)
+    if key not in LD.DISTRICTS:
+        raise FinanceError("distrito desconhecido")
+    p = get_profile(db, user_id, lock=True)
+    if LD.of(p) == key:
+        raise ConflictError("você já mora aí")
+    if p.degree_field and p.degree_uni and uni_rules.get(p.degree_uni).state not in (key, "—"):
+        raise ConflictError("você está cursando uma faculdade em outro distrito: conclua ou tranque antes de se mudar")
+    _spend(db, user_id, month, p, amount=LD.MOVE_COST, description=f"Mudança para {LD.DISTRICTS[key][0]}", category="Moradia", key_part=f"district:{key}")
+    p.extra = {**(p.extra or {}), "district": key}
+    log(db, user_id, month.ref_month, "DISTRICT", f"Você se mudou para {LD.DISTRICTS[key][0]}")
+    db.flush()
+    career_hub.recalc_hours(db, user_id)
     return p
 
 

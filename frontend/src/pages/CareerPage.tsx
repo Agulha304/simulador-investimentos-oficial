@@ -51,6 +51,8 @@ function JobCard({ j, busy, act }: { j: HubJob; busy: boolean; act: Act }) {
       <span className="muted small">{j.employer} · {j.field_label} · nível {j.level_name.toLowerCase()} · desde {fmtMonth(j.since)}{j.until ? ` até ${fmtMonth(j.until)}` : ""}</span>
       <span>Salário líquido: <b className="num">{fmtBRL(j.net)}</b>/mês</span>
       <ul className="list-plain small">{j.perks.map((p) => <li key={p}><span>✔ {p}</span></li>)}</ul>
+      {j.status === "ACTIVE" && <div className="row"><span className="small" style={{ width: 150 }}>🤝 Popularidade no trabalho</span><div className="meter-bar" style={{ flex: 1 }}><i style={{ width: `${j.popularity ?? 0}%` }} /></div><b className="num">{j.popularity ?? 0}</b>
+        <button className="btn small" disabled={busy} onClick={() => void act(() => sim.careerSocialize(j.id), (r) => (r as unknown as { result?: { message: string } }).result?.message ?? null)}>Socializar (5h)</button></div>}
       {j.hours > 0 && <span className="muted small">⏱ Consome {j.hours}h livres por mês.</span>}
       {j.status === "ACTIVE" && !j.can_raise && j.raise_note && <span className="muted small">📈 Aumento: {j.raise_note}{j.raise_ready_in ? ` (faltam ${j.raise_ready_in} mês(es))` : ""}.</span>}
       <div className="row">
@@ -175,7 +177,7 @@ function Freela({ c, busy, act }: P) {
   );
 }
 
-function Resume({ c }: P) {
+function Resume({ c, busy, act }: P) {
   const rows = Object.entries(c.resume_scores).sort((a, b) => b[1].score - a[1].score);
   return (
     <>
@@ -183,6 +185,7 @@ function Resume({ c }: P) {
         <p className="muted small">A pontuação vem de cursos, faculdades e empregos que você deixou <b>marcados para aparecer no currículo</b> (marque em Educação e nos empregos). Experiência e estudo na área da vaga valem mais.</p>
         {rows.map(([k, v]) => <div key={k} className="row"><span style={{ width: 200 }}>{v.emoji} {v.label}</span><div className="meter-bar" style={{ flex: 1 }}><i style={{ width: `${v.score}%` }} /></div><b className="num">{v.score}</b></div>)}</section>
       <section className="card stack"><h2>O que conta na sua área atual</h2>
+        {c.praises && c.praises.length > 0 && <><h3>💬 Elogios que você recebeu</h3><ul className="list-plain">{c.praises.map((pr) => <li key={pr.id}><span>{pr.text}</span><label className="check"><input type="checkbox" checked={pr.in_resume} disabled={busy} onChange={(e) => void act(() => sim.careerPraise(pr.id, e.target.checked))} />Colocar no currículo</label></li>)}</ul></>}
         {c.resume_items.length === 0 ? <p className="muted">Nada ainda. Faça cursos e ganhe experiência!</p> : <ul className="list-plain">{c.resume_items.map((i, n) => <li key={n}><span>{i.kind === "job" ? "💼" : "🎓"} {i.name}</span><b>+{i.points}</b></li>)}</ul>}</section>
     </>
   );

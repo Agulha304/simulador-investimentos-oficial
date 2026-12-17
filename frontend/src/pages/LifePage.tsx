@@ -32,7 +32,7 @@ export function LifePage() {
 
   const act = useCallback(async (fn: () => Promise<Life>, ok?: (l: Life) => string | null) => {
     setBusy(true); setError(null); setNote(null);
-    try { const l = await fn(); setLife(l); setNote(ok ? ok(l) : null); } catch (e) { const m = errMsg(e); if (/tempo livre insuficiente/i.test(m)) setNote("⏳ " + m); else setError(m); } finally { setBusy(false); }   // recusas mudam a afinidade: a mutação invalida o cache e o /life é refeito sozinho
+    try { const l = await fn(); setLife(l); setNote(ok ? ok(l) : null); } catch (e) { const m = errMsg(e); if (/tempo livre insuficiente/i.test(m)) setNote("⏳ " + m); else setNote("⚠️ " + m); } finally { setBusy(false); }   // recusas mudam a afinidade: a mutação invalida o cache e o /life é refeito sozinho
   }, []);
 
   if (!life) return error ? <div className="alert">{error}</div> : <div className="muted">Carregando vida pessoal…</div>;
@@ -60,7 +60,7 @@ export function LifePage() {
               {life.conditions!.map((c) => (
                 <div key={c.key} className="card stack"><div className="row between"><b>{c.kind === "MENTAL" ? "🧠" : "🫀"} {c.label}</b><span className="chip down">{c.chronic ? "crônica" : `até ${fmtMonth(c.until!)}`}</span></div>
                   <span className="muted small">{c.text}</span>
-                  <label className="check"><input type="checkbox" checked={c.treated} disabled={busy} onChange={(e) => void act(() => sim.lifeTreatment(c.key, e.target.checked), () => e.target.checked ? "Tratamento iniciado: custa todo mês, mas ameniza e acelera a recuperação." : "Tratamento interrompido.")} />Fazer tratamento ({fmtBRL(String(c.treatment_cost))}/mês)</label></div>))}
+                  <label className="check"><input type="checkbox" checked={c.treated} disabled={busy} onChange={(e) => { const want = e.target.checked; void act(() => sim.lifeTreatment(c.key, want), () => want ? "Tratamento iniciado: custa todo mês, mas ameniza e acelera a recuperação." : "Tratamento interrompido."); }} />Fazer tratamento ({fmtBRL(String(c.treatment_cost))}/mês)</label></div>))}
               <p className="muted small" style={{ margin: 0 }}>Sobrecarga constante (pouco tempo livre, jornada intensa, saúde ruim) causa doenças e pode levar ao burnout, que afasta você do trabalho e reduz a renda.</p></section>)}
           <section className="card stack">
             <h2>Indicadores</h2>
@@ -124,6 +124,14 @@ export function LifePage() {
             {life.children.map((c) => <ChildCard key={c.id} c={c} busy={busy} act={act} />)}
           </section>
           <section className="card stack">
+            <h2>📍 Onde você mora</h2>
+            {life.district && <>
+              <p className="muted small">O lugar muda o <b>trânsito</b> (horas perdidas por mês se você trabalha presencial), a <b>oferta de vagas presenciais</b> e quais faculdades você pode cursar (de outro distrito, só se mudando para lá). Home office não depende do lugar. Mudança custa R$ 2.500.</p>
+              <div className="row-gap" style={{ flexWrap: "wrap" }}>{life.district.options.map((d) => (
+                <button key={d.key} className={`btn small ${d.key === life.district!.key ? "primary" : "ghost"}`} disabled={busy || d.key === life.district!.key}
+                  title={`Trânsito ${Math.round(d.traffic * 100)}% · vagas presenciais ${Math.round(d.jobs * 100)}%`}
+                  onClick={() => window.confirm(`Mudar para ${d.label}? Custa R$ 2.500.`) && void act(() => sim.lifeDistrict(d.key), () => `Você se mudou para ${d.label}.`)}>{d.label}</button>))}</div>
+            </>}
             <h2>Mudar de residência</h2>
             <MoveForm busy={busy} act={act} />
           </section>
@@ -151,12 +159,13 @@ function PersonCard({ r, life, busy, act }: { r: Rel; life: Life; busy: boolean;
   return (
     <div className="card stack" style={ended ? { opacity: 0.6 } : undefined}>
       <div className="row between"><h3 style={{ margin: 0 }}>{r.gender === "F" ? "👩" : "👨"} {r.name}, {r.age}{!r.alive && " ✝"}</h3><span className="chip">{r.role ? FAMILY_LABEL[r.role] : STAGE[r.stage]}{!r.alive && " (faleceu)"}</span></div>
-      <p className="muted small">{r.personality} · {r.occupation} · interesses: {r.interests.join(", ")}</p>
+      <p className="muted small">{r.relevant ? "🌟 " : ""}{r.personality} · {r.occupation}{r.skills?.instrument ? ` · toca ${r.skills.instrument.name}` : ""} · interesses: {r.interests.join(", ")}</p>
       <p className="small">💼 Situação financeira: <b>{r.finance_label}</b> <span className="muted">· renda {fmtBRL(r.income)} · patrimônio {fmtBRL(r.assets)} · dívidas {fmtBRL(r.debts)}</span></p>
       <div className="cols-2"><Meter label="Afinidade" value={r.affinity} /><Meter label="Confiança" value={r.trust} /><Meter label={`Compatibilidade${r.compat_bonus ? ` (+${r.compat_bonus} por convivência)` : ""}`} value={r.compatibility} /></div>
       {!ended && (
         <div className="row">
           {life.interactions.map((i) => <button key={i.key} className="btn ghost small" disabled={busy} onClick={() => void act(() => sim.lifeInteract(r.person_id, i.key), (l) => l.result?.reaction_text ? `${l.result.delta! > 0 ? "💖" : "💔"} ${l.result.reaction_text} (${l.result.delta! > 0 ? "+" : ""}${l.result.delta} de afinidade)` : (l.result?.story ?? null))}>{i.label} · {i.cost ? fmtBRL(String(i.cost)) : "grátis"} · {i.hours}h</button>)}
+          {r.relevant && <button className="btn primary small" disabled={busy} title="Pessoa influente: colaborar rende carisma e fama (8h)" onClick={() => void act(() => sim.lifeCollaborate(r.person_id), (l) => l.result?.story ?? null)}>🌟 Colaborar (8h)</button>}
           {nx && !r.role && <button className="btn primary small" disabled={busy} onClick={() => void act(() => sim.lifeRelationship(r.person_id, nx[0]))}>{nx[1]}</button>}
           {r.stage === "DATING" && !r.role && <button className="btn primary small" disabled={busy} onClick={() => void act(() => sim.lifeRelationship(r.person_id, "marry"))}>Casar</button>}
           {!r.role && <button className="btn danger small" disabled={busy} onClick={() => window.confirm(`Encerrar o relacionamento com ${r.name}?`) && void act(() => sim.lifeRelationship(r.person_id, "end"))}>Encerrar</button>}

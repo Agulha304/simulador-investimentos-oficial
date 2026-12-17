@@ -40,6 +40,7 @@ class SongIn(BaseModel):
     scope: str = "BAND"          # BAND | SOLO
     style: str
     theme: str
+    title: str | None = None
 
 
 class AlbumIn(BaseModel):
@@ -194,9 +195,19 @@ def recruit(body: RecruitIn, user: CurrentUser, db: DbSession):
     return _act(db, user, lambda m: svc.recruit(db, user.id, m, body.key))
 
 
+@router.delete("/band/member/{key}")
+def band_remove(key: str, user: CurrentUser, db: DbSession):
+    return _act(db, user, lambda m: svc.remove_member(db, user.id, m, key))
+
+
+@router.post("/band/rehearse")
+def band_rehearse(user: CurrentUser, db: DbSession):
+    return _act(db, user, lambda m: svc.rehearse(db, user.id, m))
+
+
 @router.post("/song")
 def song(body: SongIn, user: CurrentUser, db: DbSession):
-    return _act(db, user, lambda m: svc.create_song(db, user.id, m, body.scope, body.style, body.theme))
+    return _act(db, user, lambda m: svc.create_song(db, user.id, m, body.scope, body.style, body.theme, body.title))
 
 
 @router.post("/album")

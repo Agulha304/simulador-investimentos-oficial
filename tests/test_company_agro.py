@@ -39,7 +39,7 @@ def test_online_agribusiness_is_rejected(client, rich):
 
 
 def test_roles_salaries_and_supply_categories_are_consistent():
-    assert all(r.salary > 0 and r.units > 0 for r in SEG.roles if r.key not in ("accountant", "lawyer", "cleaner"))
+    assert all(r.salary > 0 and r.units > 0 for r in SEG.roles if r.key not in ("accountant", "lawyer", "cleaner", "works_manager"))
     assert set(SEG.initial_staff) <= {r.key for r in SEG.roles}
     assert SEG.needs_suppliers and SEG.has_stock and len(SEG.stock) == len(SEG.supply_categories) == 4
     assert all(c.ref_price > 0 and c.per_sale > 0 for c in SEG.supply_categories)

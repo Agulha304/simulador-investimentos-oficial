@@ -123,6 +123,8 @@ def recalc_hours(db: Session, user_id: int) -> None:
     total = sum(j.hours for j in jobs(db, user_id) if j.end_month is None) + artist_service.committed_hours(db, user_id)
     total += sum(e.hours for e in db.scalars(select(Education).where(Education.user_id == user_id, Education.kind == "COURSE", Education.status == "ACTIVE")))
     total += int(round((p.study_hours_day or 0) * 30))                                      # estudo por conta própria
+    from backend.services import life_districts as LD
+    total += LD.commute_hours(LD.of(p), sum(1 for j in jobs(db, user_id) if j.end_month is None and j.work_mode == "ONSITE" and j.country == p.country))   # trânsito
     p.career_hours = total
     db.flush()
 
@@ -160,6 +162,16 @@ def resume_score(db: Session, user_id: int, field: str, ref: date) -> tuple[floa
         pts = min(30.0, months * 0.5) if j.field == field else min(8.0, months * 0.15)
         items.append({"kind": "job", "name": f"{j.title} — {j.employer}", "points": round(pts, 1)})
         s += pts
+    pf = ls.get_profile(db, user_id, create=False)
+    for pr in ((pf.extra or {}).get("praises", []) if pf is not None else []):
+        if pr.get("in_resume") and pr.get("field") in (field, "geral"):
+            items.append({"kind": "praise", "name": f"Elogio: {pr['text'][:60]}", "points": 3.0})
+            s += 3.0
+    study = float(pf.study) if pf is not None and pf.study is not None else 20.0
+    bonus = round(max(0.0, 0.5 * (study - 20.0)), 1)                  # estudar por conta própria ajuda vestibulares E entrevistas de emprego
+    if bonus:
+        items.append({"kind": "study", "name": "Estudo por conta própria", "points": bonus})
+        s += bonus
     return min(100.0, round(s, 1)), items
 
 
@@ -219,6 +231,7 @@ def offers(db: Session, user_id: int, month: SimMonth, field: str, country: str 
     ref = month.ref_month
     p = ls.get_profile(db, user_id)
     resident = p.country if p is not None else "BR"
+    from backend.services import life_districts as LD
     score, _ = resume_score(db, user_id, field, ref)
     n = 1 + int(hash01("vagas", user_id, ref.isoformat(), field, *([] if country == "BR" else [country])) * 3)   # difícil de achar: 1 a 3 vagas por área no mês
     out = []
@@ -228,6 +241,8 @@ def offers(db: Session, user_id: int, month: SimMonth, field: str, country: str 
         net = H.offer_net(f["start"], level, user_id, key)
         titles = H.LADDER[field][level]
         remote = hash01("remote", user_id, key) < xr.REMOTE_SHARE.get(field, 0.0)
+        if country == "BR" and not remote and p is not None and hash01("dist-jobs", user_id, key) > LD.get(LD.of(p))[2]:
+            continue                                                       # pouca oferta presencial onde você mora (home office não depende do lugar)
         needs_move = (not remote) and country != resident
         hard = (xr.ABROAD_HARD if country != "BR" else 0.0) + (xr.REMOTE_HARD if remote else 0.0)
         o = {"key": key, "field": field, "field_label": f["label"], "level": level, "level_name": H.LEVEL_NAME[level], "need": H.LEVEL_NEED[level],
@@ -245,7 +260,39 @@ def offers(db: Session, user_id: int, month: SimMonth, field: str, country: str 
 
 
 def _apps(db: Session, user_id: int, ref: date) -> list[JobApplication]:
-    return list(db.scalars(select(JobApplication).where(JobApplication.user_id == user_id, JobApplication.ref_month == ref).order_by(JobApplication.id)))
+    return list(db.scalars(select(JobApplication).where(JobApplication.user_id == user_id, JobApplication.ref_month == ref, ~JobApplication.offer_key.like("EV%")).order_by(JobApplication.id)))
+
+
+def event_offers(db: Session, user_id: int, ref: date) -> list[JobApplication]:
+    """Propostas que chegaram por decisões (recrutador): ficam aprovadas por até 2 meses, para fechar o contrato em Carreira."""
+    lo = budget_service.shift_month(ref, -1)
+    return list(db.scalars(select(JobApplication).where(JobApplication.user_id == user_id, JobApplication.offer_key.like("EV%"), JobApplication.ref_month >= lo,
+                                                        JobApplication.status == "APPROVED").order_by(JobApplication.id)))
+
+
+def create_event_offer(db: Session, user_id: int, ref: date, ev_id: int, pct: float = 18.0) -> dict | None:
+    """Uma decisão aceita ('oportunidade profissional') vira uma proposta REAL: mostra o cargo e o contrato é fechado (CLT ou PJ) na aba Carreira."""
+    from types import SimpleNamespace
+    p = ls.get_profile(db, user_id, create=False)
+    if p is None:
+        return None
+    field = p.career_field or career_rules.DEFAULT_FIELD
+    base = offers(db, user_id, SimpleNamespace(ref_month=ref), field)
+    if not base:
+        return None
+    o = dict(max(base, key=lambda x: x["level"]))
+    cur = _top_job(db, user_id, ref)
+    net = max(o["clt"]["net"], int(float(cur.net) * (1 + pct / 100))) if cur is not None else o["clt"]["net"]
+    o.update({"key": f"EV{ev_id}", "event": True, "work_mode": "REMOTE" if o.get("work_mode") == "REMOTE" else "ONSITE", "needs_move": False, "chance": 100,
+              "clt": _clt_pack(int(net), o["level"]), "pj": {"net": H.pj_net(int(net)), "hours": o["pj"]["hours"]}})
+    o["country"], o["country_name"] = "BR", o.get("country_name", "Brasil")
+    if p.country != "BR":
+        o["work_mode"] = "REMOTE"
+    app = JobApplication(user_id=user_id, ref_month=ref, offer_key=o["key"], offer=o, chance=100, status="APPROVED")
+    db.add(app)
+    ls.log(db, user_id, ref, "JOB_OFFER", f"Proposta recebida: {o['title']} na {o['employer']}. Feche o contrato (CLT ou PJ) em Carreira.")
+    db.flush()
+    return o
 
 
 def apply(db: Session, user_id: int, month: SimMonth, field: str, offer_key: str, country: str = "BR") -> JobApplication:
@@ -286,7 +333,8 @@ def accept(db: Session, user_id: int, month: SimMonth, app_id: int, kind: str, r
     if app is None or app.user_id != user_id:
         raise NotFoundError("candidatura não encontrada")
     ref = month.ref_month
-    if app.status != "APPROVED" or app.ref_month != ref:
+    is_ev = str(app.offer_key).startswith("EV")
+    if app.status != "APPROVED" or (app.ref_month != ref and not (is_ev and budget_service.months_between(app.ref_month, ref) <= 1)):
         raise ConflictError("só dá para aceitar uma vaga aprovada neste mesmo mês")
     p = _profile(db, user_id)
     o = app.offer
@@ -384,8 +432,74 @@ def accept_gig(db: Session, user_id: int, month: SimMonth, field: str, key: str)
     db.add(row)
     ls.log(db, user_id, month.ref_month, "GIG", f"Você pegou um freela: {g['title']} ({g['hours']}h, R$ {g['pay']})")
     db.flush()
+    _gig_aftermath(db, user_id, month.ref_month, p, row, field)
     ls.sync_month(db, user_id, month)
     return row
+
+
+def _gig_aftermath(db: Session, user_id: int, ref: date, p: LifeProfile, gig: Gig, field: str) -> None:
+    """Freela bem feito: o cliente pode elogiar você numa rede social (você decide se entra no currículo) e, se você for muito bom, propor um contrato fixo."""
+    import random
+    score, _ = resume_score(db, user_id, field, ref)
+    if random.random() < min(0.75, 0.15 + score / 150):
+        ex = dict(p.extra or {})
+        praises = list(ex.get("praises", []))
+        who = random.choice(["Uma cliente", "Um cliente", "A equipe do cliente", "Um contratante"])
+        net = random.choice(["no LinkedIn", "no Instagram", "no X", "num grupo de profissionais"])
+        praises.append({"id": gig.id, "field": field, "gig": gig.title, "in_resume": False, "month": ref.isoformat(),
+                        "text": f"{who} elogiou seu trabalho em “{gig.title}” {net}: “super profissional, entregou além do combinado!”"})
+        ex["praises"] = praises[-20:]
+        p.extra = ex
+        ls.log(db, user_id, ref, "GIG_PRAISE", f"💬 {praises[-1]['text']} Você pode colocar esse elogio no currículo (Carreira > Currículo).")
+    if score >= 45 and random.random() < min(0.35, (score - 40) / 200):
+        off = create_event_offer(db, user_id, ref, 1_000_000 + gig.id, 12.0)
+        if off:
+            ls.log(db, user_id, ref, "GIG_HIRE", f"🤝 O cliente do freela gostou tanto de você que propôs contratá-lo como fixo: {off['title']} na {off['employer']}. Veja em Carreira.")
+
+
+def set_praise_resume(db: Session, user_id: int, praise_id: int, on: bool) -> None:
+    p = ls.get_profile(db, user_id, create=False)
+    ex = dict(p.extra or {}) if p else {}
+    praises = [dict(x) for x in ex.get("praises", [])]
+    hit = next((x for x in praises if x["id"] == praise_id), None)
+    if hit is None:
+        raise NotFoundError("elogio não encontrado")
+    hit["in_resume"] = bool(on)
+    ex["praises"] = praises
+    p.extra = ex
+    db.flush()
+
+
+# ------------------------------------------------------------------ popularidade no trabalho
+def work_popularity(p: LifeProfile, job_id: int) -> int:
+    return int(((p.extra or {}).get("work_pop") or {}).get(str(job_id), 0))
+
+
+def socialize_work(db: Session, user_id: int, month: SimMonth, job_id: int) -> dict:
+    """Conviver com os colegas: sobe a popularidade no emprego (e a chance de fazer amizades, banda, sociedade, namoro com quem trabalha com você)."""
+    import random
+    budget_service.require_open(month)
+    j = db.get(CareerJob, job_id)
+    ref = month.ref_month
+    if j is None or j.user_id != user_id or (j.end_month is not None and j.end_month < ref) or j.start_month > ref:
+        raise NotFoundError("emprego ativo não encontrado")
+    p = _profile(db, user_id)
+    ls.spend_hours(p, 5, f"Convívio no trabalho ({j.employer})")
+    ex = dict(p.extra or {})
+    pops = dict(ex.get("work_pop") or {})
+    cur = int(pops.get(str(job_id), 0))
+    pops[str(job_id)] = min(100, cur + random.randint(6, 13))
+    ex["work_pop"] = pops
+    p.extra = ex
+    met = None
+    if random.random() < 0.2 + pops[str(job_id)] / 160:
+        met = ls.meet_person(db, p, ref, where=f"no trabalho ({j.employer})")
+    p.social = ls._clamp(p.social + 1)
+    db.flush()
+    msg = f"Você socializou com os colegas de {j.employer}: popularidade {pops[str(job_id)]}/100." + (f" Conheceu {met.name}, {met.occupation.lower()}, que trabalha lá!" if met else "")
+    ls.log(db, user_id, ref, "WORK_SOCIAL", msg)
+    ls.sync_month(db, user_id, month)
+    return {"message": msg, "popularity": pops[str(job_id)]}
 
 
 # ------------------------------------------------------------------ educação
@@ -506,6 +620,10 @@ def process_month(db: Session, p: LifeProfile, ref: date) -> None:
             p.satisfaction = ls._clamp(p.satisfaction + 3)
             p.study = round(min(100.0, float(p.study or 20.0) + 2.0 + min(3.0, float(e.points) / 6)), 2)          # concluir um curso aumenta o estudo
             ls.log(db, p.user_id, ref, "COURSE_DONE", f"Você concluiu o curso {e.name}! Ele já pode entrar no seu currículo.")
+    if (p.extra or {}).get("work_pop"):                                         # popularidade esfria sem convívio
+        ex = dict(p.extra)
+        ex["work_pop"] = {k: max(0, int(v) - 2) for k, v in ex["work_pop"].items()}
+        p.extra = ex
     plan = False
     for j in active_jobs(db, p.user_id, ref):
         if j.kind == "CLT":

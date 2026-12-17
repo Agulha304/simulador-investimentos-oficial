@@ -73,6 +73,7 @@ def monthly(db: Session, user_id: int, ref: date) -> None:
         if rel.stage == "FRIEND" and rel.affinity < 30 and not _human_world(per) and R.hash01("friend-ends", user_id, rel.id, ref.isoformat()) < 0.15:
             rel.stage, rel.ended_month, rel.stage_since = "ENDED", ref, ref
             ls.log(db, user_id, ref, "FRIEND_ENDED", f"{per.name} encerrou a amizade com você: vocês se afastaram", person_id=per.id)
+    _quarrel(db, user_id, ref)
     n = len(contacts(db, user_id))
     h = R.hash01("social-month", user_id, ref.isoformat())
     p_request = min(0.45, 0.04 + p.social / 1500 + (cf - 1.0) * 0.6)
@@ -81,6 +82,25 @@ def monthly(db: Session, user_id: int, ref: date) -> None:
         _spawn_request(db, p, user_id, ref, cf)
     elif h < p_request + p_opp:
         _spawn_opportunity(db, user_id, ref)
+
+
+def _quarrel(db: Session, user_id: int, ref: date) -> None:
+    """Encrenca com familiares e amigos: discussões, ciúmes e mal-entendidos esfriam a relação e pesam no humor."""
+    import random
+    from backend.services import life_service as ls
+    pool = [(per, rel) for per, rel in contacts(db, user_id) if not _human_world(per) and rel.stage in ("FAMILY", "FRIEND", "DATING", "COHABITING", "MARRIED")]
+    if not pool or random.random() > 0.14:
+        return
+    per, rel = random.choice(pool)
+    motive = random.choice(["uma discussão por dinheiro", "ciúmes de um(a) amigo(a)", "um mal-entendido numa mensagem", "uma promessa que você não cumpriu",
+                            "uma opinião política", "uma fofoca que chegou até a pessoa", "o tempo que vocês não passam juntos"])
+    d = random.randint(6, 16)
+    rel.affinity = max(0, rel.affinity - d)
+    rel.trust = max(0, rel.trust - d // 2)
+    p = db.scalar(select(LifeProfile).where(LifeProfile.user_id == user_id))
+    if p is not None:
+        ls._hit_mood(p, -2, -2)
+    ls.log(db, user_id, ref, "QUARREL", f"⚡ Encrenca com {per.name}: {motive}. A afinidade caiu {d} pontos. Converse ou passe um tempo juntos para reparar.", person_id=per.id)
 
 
 def _spawn_request(db: Session, p: LifeProfile, user_id: int, ref: date, cf: float) -> None:

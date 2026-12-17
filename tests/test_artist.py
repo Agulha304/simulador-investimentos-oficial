@@ -164,7 +164,7 @@ def test_music_lessons_general_or_specific_instrument(client, rich):
     assert sp.status_code == 200 and sp.json()["result"]["instrument"] == "guitarra"
     ov = sp.json()
     assert ov["inst_skills"]["guitarra"] > 0 and ov["effective_music"] > base["effective_music"]
-    assert client.post(f"{A}/train", headers=rich, json={"discipline": "music", "instrument": "guitarra"}).status_code == 409
+    assert client.post(f"{A}/train", headers=rich, json={"discipline": "music", "instrument": "guitarra"}).status_code == 200          # aulas de música podem se repetir no mês
     assert client.post(f"{A}/train", headers=rich, json={"discipline": "music", "instrument": "pandeiro"}).status_code == 400
     other = client.post(f"{A}/instrument", headers=rich, json={"instrument": "violino"}).json()
     assert other["effective_music"] < ov["effective_music"]                                          # o treino específico fica no instrumento

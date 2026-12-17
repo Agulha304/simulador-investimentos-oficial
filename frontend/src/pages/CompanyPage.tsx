@@ -180,7 +180,7 @@ export function CompanyPage() {
       {d.company.country && d.company.country !== "BR" && <div className="notice">🌍 Empresa em {d.company.country_name} ({d.company.currency}): receitas, custos e salários seguem os preços e o câmbio do país (fator atual ×{Number(d.company.country_factor).toFixed(2)} sobre o Brasil) e os tributos são os de lá.</div>}
       <FranchiseCard d={d} act={act} />
       <IpoCard d={d} act={act} />
-      {d.compliance && (
+      {d.compliance && !d.compliance.regular && (
         <section className="card" aria-label="Cargos obrigatórios">
           <div className="row"><h2>Obrigatórios</h2>
             <button type="button" className="btn small ghost" disabled={!hasRecruiter || d.compliance.regular} title={!hasRecruiter ? recruiterHint : d.compliance.regular ? "Nada a contratar" : "O contratador monta uma proposta para os que faltam; você aprova"}

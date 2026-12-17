@@ -239,13 +239,23 @@ def find_site(db: Session, user_id: int, month: SimMonth, company_id: int, *, ch
     res = site_search(cs._seed(db, user_id), c, month.ref_month, ch, mode, loc)
     months = unit_open_months(c, ch, mode)
     return {**res, "bureaucracy_months": bureaucracy_months(c), "opens_in_months": months,
-            "opens_month": shift_month(month.ref_month, months), "pending_unit": _pending_unit(db, c, month.ref_month) is not None}
+            "opens_month": shift_month(month.ref_month, months), "pending_unit": _pending_units_count(db, c, month.ref_month) >= (3 if _has_foreman(db, c) else 1)}
 
 
 def _pending_unit(db: Session, c: Company, ref: date) -> CompanyUnit | None:
     """Filial ainda na burocracia/obra (ou aberta neste mês): só uma de cada vez."""
     return db.scalar(select(CompanyUnit).where(CompanyUnit.company_id == c.id, CompanyUnit.kind == "BRANCH", CompanyUnit.status == "OPEN",
                                                (CompanyUnit.opens_month > ref) | (CompanyUnit.opened_month == ref)).limit(1))
+
+
+def _has_foreman(db: Session, c: Company) -> bool:
+    """Mestre de obras contratado e ativo: toca mais de uma filial por mês (até 3 em abertura ao mesmo tempo)."""
+    return any(getattr(e, "role", None) in ("works_manager", "foreman") and getattr(e, "status", "ACTIVE") != "FIRED" for e in cs._employees(db, c))
+
+
+def _pending_units_count(db: Session, c: Company, ref: date) -> int:
+    return len(list(db.scalars(select(CompanyUnit).where(CompanyUnit.company_id == c.id, CompanyUnit.kind == "BRANCH", CompanyUnit.status == "OPEN",
+                                                         (CompanyUnit.opens_month > ref) | (CompanyUnit.opened_month == ref)))))
 
 
 def _validate_limits(db: Session, c: Company, kind: str, ref: date | None = None) -> None:
@@ -255,9 +265,9 @@ def _validate_limits(db: Session, c: Company, kind: str, ref: date | None = None
         raise ConflictError(f"limite de {rules.MAX_BRANCHES} filiais próprias atingido: para crescer mais, franqueie a marca")
     if kind == "NEW_UNIT" and ref is not None:
         pend = _pending_unit(db, c, ref)
-        if pend is not None:
+        if pend is not None and _pending_units_count(db, c, ref) >= (3 if _has_foreman(db, c) else 1):
             raise ConflictError(f"{pend.name} ainda está em abertura (burocracia e instalação, pronta em {pend.opens_month:%m/%Y}): "
-                                "só dá para abrir uma filial de cada vez, com pelo menos 1 mês de intervalo")
+                                "só dá para abrir uma filial de cada vez (contrate um mestre de obras para tocar até 3 ao mesmo tempo)")
     if kind == "LARGER_PREMISES" and c.size == rules.CompanySize.LARGE:
         raise ConflictError("a empresa já está no maior porte")
     if kind == "QUALITY" and float(c.quality) >= 100:

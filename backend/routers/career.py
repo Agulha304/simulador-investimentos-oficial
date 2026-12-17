@@ -56,7 +56,7 @@ def _job_out(db, j: CareerJob, ref) -> dict:
     can_raise, raise_note, raise_wait = ch.raise_status(j, ref)
     return {"can_raise": can_raise, "raise_note": raise_note, "raise_ready_in": raise_wait,
             "id": j.id, "title": j.title, "employer": j.employer, "field": j.field, "field_label": career_rules.FIELDS[j.field]["label"], "kind": j.kind,
-            "level_name": H.LEVEL_NAME[j.level], "net": str(ch.job_net(db, j, ref) if status != "ENDED" else j.net), "hired_net": str(j.net), "since": j.start_month.isoformat(),
+            "popularity": ch.work_popularity(ls.get_profile(db, j.user_id), j.id), "level_name": H.LEVEL_NAME[j.level], "net": str(ch.job_net(db, j, ref) if status != "ENDED" else j.net), "hired_net": str(j.net), "since": j.start_month.isoformat(),
             "until": j.end_month.isoformat() if j.end_month else None, "status": status, "in_resume": j.in_resume, "hours": j.hours, "perks": perks, "end_reason": j.end_reason}
 
 
@@ -82,8 +82,9 @@ def _overview(db, user_id: int) -> dict:
     main = p.career_field
     _, items = ch.resume_score(db, user_id, main or career_rules.DEFAULT_FIELD, ref)
     apps = [{"id": a.id, "title": a.offer["title"], "employer": a.offer["employer"], "status": a.status, "chance": a.chance, "offer": a.offer,
-             "can_accept": a.status == "APPROVED"} for a in ch._apps(db, user_id, ref)]
-    return {"month": ref.isoformat(), "field": {"key": p.career_field, "label": cur["label"] if cur else None, "emoji": cur["emoji"] if cur else None,
+             "can_accept": a.status == "APPROVED"} for a in [*ch._apps(db, user_id, ref), *ch.event_offers(db, user_id, ref)]]
+    praises = (p.extra or {}).get("praises", [])
+    return {"praises": praises, "month": ref.isoformat(), "field": {"key": p.career_field, "label": cur["label"] if cur else None, "emoji": cur["emoji"] if cur else None,
                                                "outlook": cur["outlook"] if cur else None, "growth_pct": cur["growth"] if cur else None, "next_raise": next_raise},
             "salary": str(item_sync.salary_total(db, user_id, ref)), "jobs": js, "fgts_balance": str(p.fgts_balance),
             "fgts_can_withdraw": p.fgts_balance > 0 and not any(j["kind"] == "CLT" and j["status"] == "ACTIVE" for j in js),
@@ -123,6 +124,26 @@ def apply(body: ApplyIn, user: CurrentUser, db: DbSession):
 def accept(app_id: int, body: AcceptIn, user: CurrentUser, db: DbSession):
     def go():
         ch.accept(db, user.id, bs.ensure_setup(db, user.id), app_id, body.kind, body.replace_job_id)
+        return _overview(db, user.id)
+    return _run(db, go)
+
+
+@router.post("/jobs/{job_id}/socialize")
+def socialize(job_id: int, user: CurrentUser, db: DbSession):
+    def go():
+        res = ch.socialize_work(db, user.id, bs.ensure_setup(db, user.id), job_id)
+        return {**_overview(db, user.id), "result": res}
+    return _run(db, go)
+
+
+class PraiseIn(BaseModel):
+    in_resume: bool
+
+
+@router.put("/praises/{praise_id}")
+def praise(praise_id: int, body: PraiseIn, user: CurrentUser, db: DbSession):
+    def go():
+        ch.set_praise_resume(db, user.id, praise_id, body.in_resume)
         return _overview(db, user.id)
     return _run(db, go)
 

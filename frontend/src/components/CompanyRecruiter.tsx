@@ -67,8 +67,8 @@ export function RecruiterCard({ d, act, onReport, onTeam }: {
                   <button type="button" className="btn small primary" onClick={() => void onReport(async () => ({ ...p, company: d } as CoRecruiterReport))}>Ver e decidir</button></li>))}</ul>
             </div>)}
           <div className="row-gap" style={{ flexWrap: "wrap" }}>
-            <button type="button" className="btn small primary" disabled={missing.length === 0} title={missing.length ? `Faltam: ${missing.join(", ")}` : "Todos os cargos obrigatórios já estão preenchidos"}
-              onClick={() => void onReport(() => api.coRecruiterMandatory(id))}>Pedir proposta: cargos obrigatórios{missing.length ? ` (${missing.length})` : ""}</button>
+            {missing.length > 0 && <button type="button" className="btn small primary" title={`Faltam: ${missing.join(", ")}`}
+              onClick={() => void onReport(() => api.coRecruiterMandatory(id))}>Pedir proposta: cargos obrigatórios ({missing.length})</button>}
             <button type="button" className="btn small ghost" onClick={onTeam}>Pedir proposta de equipe…</button>
             {d.supply?.required && <button type="button" className="btn small ghost" disabled={noContract.length === 0} title={noContract.length ? `Sem contrato: ${noContract.join(", ")}` : "Todas as categorias já têm contrato"}
               onClick={() => void onReport(() => api.coRecruiterSuppliers(id))}>Contratar fornecedores{noContract.length ? ` (${noContract.length})` : ""}</button>}

@@ -254,6 +254,7 @@ GENERIC_ROLES = (
     Role("accountant", "Contador", D(4500), 0),
     Role("lawyer", "Advogado", D(7000), 0),
     Role("cleaner", "Auxiliar de limpeza", D(1650), 0),
+    Role("works_manager", "Mestre de obras (abre várias filiais por vez)", D(5200), 0),
 )
 # Salário-base (jornada integral) e jornada sugerida dos cargos gerais POR PORTE: a empresa pequena contrata meio período
 # (um contador e um advogado "de balcão"), a grande tem profissionais plenos. Valores de `GENERIC_ROLES` = referência (grande).
@@ -261,6 +262,7 @@ GENERIC_BY_SIZE: dict[str, dict[CompanySize, tuple[Decimal, int]]] = {
     "accountant": {CompanySize.SMALL: (D(1800), 20), CompanySize.MEDIUM: (D(3200), 30), CompanySize.LARGE: (D(4500), 40)},
     "lawyer": {CompanySize.SMALL: (D(2400), 20), CompanySize.MEDIUM: (D(4500), 30), CompanySize.LARGE: (D(7000), 40)},
     "cleaner": {CompanySize.SMALL: (D(1520), 20), CompanySize.MEDIUM: (D(1600), 30), CompanySize.LARGE: (D(1700), 40)},
+    "works_manager": {CompanySize.SMALL: (D(3600), 30), CompanySize.MEDIUM: (D(4400), 40), CompanySize.LARGE: (D(5200), 40)},
 }
 
 
