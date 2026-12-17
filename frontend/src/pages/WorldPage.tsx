@@ -54,7 +54,7 @@ export function WorldPage() {
     <div className="page">
       <header className="page-head"><div><h1>✈️ Mundo</h1>
         <p className="muted">Faça intercâmbio ou mude de país. Fora do Brasil você paga a vida na moeda local (convertida pelo câmbio do mês, com IOF e spread). Quem viaja larga os empregos presenciais do Brasil (os remotos continuam); amigos, namorados e família podem se afastar ou romper.</p></div></header>
-      {err && <div className="alert">{err}</div>}
+      {err && <div className="alert popup">{err}</div>}
       {note && <Toast text={note} onClose={() => setNote(null)} />}
       <section className="card stack">
         <h2>{a.flag} Você mora em: {a.country_name}</h2>

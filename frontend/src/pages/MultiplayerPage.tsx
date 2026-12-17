@@ -45,7 +45,7 @@ export function MultiplayerPage() {
       <Link to="/" className="back">⬅ Voltar para a tela inicial</Link>
       <header className="page-head"><div><h1>🤝 Multiplayer e amigos</h1>
         <p className="muted">Convide amigos para jogar com você. Cada um joga a própria vida, mas vocês se enxergam: empresas concorrentes, ações na bolsa e bens à venda entre jogadores.</p></div></header>
-      {err && <div className="alert">{err}</div>}
+      {err && <div className="alert popup">{err}</div>}
       {note && <Toast text={note} onClose={() => setNote(null)} />}
 
       <section className="card stack">

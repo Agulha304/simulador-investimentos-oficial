@@ -38,7 +38,7 @@ export function HistoryPage() {
   return (
     <div className="page">
       <header className="page-head"><h1>Histórico de operações</h1></header>
-      {error && <div className="alert">{error}</div>}
+      {error && <div className="alert popup">{error}</div>}
       <div className="seg compact tabs">
         <button className={tab === "tx" ? "on" : ""} onClick={() => setTab("tx")}>Transações</button>
         <button className={tab === "div" ? "on" : ""} onClick={() => setTab("div")}>Proventos e rendimentos</button>

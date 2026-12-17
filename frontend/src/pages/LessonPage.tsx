@@ -121,7 +121,7 @@ export function LessonPage() {
             {result && <p className="muted small expl">{result.results[qi].explanation}</p>}
           </fieldset>))}
 
-        {error && <div className="alert">{error}</div>}
+        {error && <div className="alert popup">{error}</div>}
         {!result ? <button className="btn primary" disabled={!ready || busy} onClick={submit}>{busy ? "Corrigindo…" : "Enviar respostas"}</button> : (
           <div className={result.passed ? "ok" : "alert"}>
             <b>{result.score}% de acerto.</b> {result.passed ? "Aula concluída!" : "Ainda não foi desta vez: releia a aula e tente de novo."}

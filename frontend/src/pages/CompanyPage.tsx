@@ -71,7 +71,7 @@ export function CompanyPage() {
           <button className="btn small primary" onClick={() => setModal("distribute")}>Distribuir lucros</button>
         </div>
       </header>
-      {error && <div className="alert">{error}</div>}
+      {error && <div className="alert popup">{error}</div>}
       {notice && <div className="ok">{notice}</div>}
       {d.owner_time && (
         <div className="notice" data-tour="owner-time">

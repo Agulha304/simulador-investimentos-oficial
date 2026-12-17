@@ -47,7 +47,7 @@ export function WealthPage({ group = "goods" }: { group?: Group }) {
       <header className="page-head">
         <div><h1>{G.emoji} {G.title}</h1><p className="muted">{G.intro}</p></div>
       </header>
-      {error && <div className="alert">{error}</div>}
+      {error && <div className="alert popup">{error}</div>}
       {notice && <div className="ok">{notice}</div>}
       <div className="seg compact tabs">
         <button className={tab === "overview" ? "on" : ""} onClick={() => setTab("overview")}>Visão geral</button>
@@ -154,7 +154,7 @@ function Market({ cash, cats: CATS, onBought }: { cash: string; cats: GoodCatego
         <input placeholder="Buscar (nome ou cidade)" value={q} onChange={(e) => setQ(e.target.value)} />
         <input placeholder="Preço máximo (R$)" inputMode="decimal" value={max} onChange={(e) => setMax(e.target.value)} />
       </div>
-      {error && <div className="alert">{error}</div>}
+      {error && <div className="alert popup">{error}</div>}
       {!list ? <div className="muted">Carregando…</div> : list.length === 0 ? <div className="empty">Nenhum anúncio com esses filtros.</div> : (
         <div className="goods-grid">{list.map((l) => (
           <div key={l.key} className="card good-card">

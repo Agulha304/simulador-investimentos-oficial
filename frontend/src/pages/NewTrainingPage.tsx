@@ -26,7 +26,7 @@ export function NewTrainingPage() {
     <div className="hub">
       <Link to="/" className="back">⬅ Voltar</Link>
       <section className="hero"><div><h1>🧪 Treinar investimentos</h1><p>Aqui você erra sem medo: o dinheiro é de mentirinha.</p></div></section>
-      {err && <div className="alert">{err}</div>}
+      {err && <div className="alert popup">{err}</div>}
       <section className="panel stack">
         <div className="notice">⚠️ <b>Tudo aqui é simulado.</b> Nenhum dinheiro de verdade é usado e nada do que você fizer aqui vale como recomendação de investimento.</div>
         <label className="stack"><span>Nome do treino</span><input className="xl" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></label>

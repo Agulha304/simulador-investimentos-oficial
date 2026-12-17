@@ -38,7 +38,7 @@ export function GamePage() {
   return (
     <div className="page">
       <header className="page-head"><div><h1>Nova partida</h1><p className="muted">Escolha como começar. Os mesmos sistemas valem nos dois modos: investimentos, patrimônio, empresas e vida pessoal.</p></div></header>
-      {err && <div className="alert">{err}</div>}
+      {err && <div className="alert popup">{err}</div>}
       <div className="seg compact tabs"><button className={mode === "CAREER" ? "on" : ""} onClick={() => setMode("CAREER")}>Modo carreira</button><button className={mode === "FREE" ? "on" : ""} onClick={() => setMode("FREE")}>Modo livre</button></div>
       {mode === "CAREER" ? (
         <>

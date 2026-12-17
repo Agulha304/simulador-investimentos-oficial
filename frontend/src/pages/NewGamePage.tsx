@@ -87,7 +87,7 @@ export function NewGamePage() {
       <Link to="/" className="back">⬅ Voltar</Link>
       <section className="hero"><div><h1>🎮 Nova partida</h1><p>Passo {step} de 4</p></div></section>
       <div className="steps"><i className={step >= 1 ? "on" : ""} /><i className={step >= 2 ? "on" : ""} /><i className={step >= 3 ? "on" : ""} /><i className={step >= 4 ? "on" : ""} /></div>
-      {err && <div className="alert">{err}</div>}
+      {err && <div className="alert popup">{err}</div>}
 
       {step === 1 && (
         <section className="stack">

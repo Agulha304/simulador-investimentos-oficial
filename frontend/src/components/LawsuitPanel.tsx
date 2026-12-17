@@ -32,7 +32,7 @@ export function LawsuitPanel({ onResult }: { onResult: (msg: string) => void }) 
       <div className="row between"><h2>⚖️ Processar o empregador</h2><button className="btn small ghost" onClick={() => setOpen(!open)}>{open ? "fechar" : "Abrir processo"}</button></div>
       {open && (<>
         <p className="muted small">Escolha o emprego e o que alegar. Cada emprego só pode ser processado uma vez; se for o atual, a relação de trabalho termina. Quem trabalha como PJ e alega vínculo empregatício tem muito mais chance.</p>
-        {err && <div className="alert">{err}</div>}
+        {err && <div className="alert popup">{err}</div>}
         <select value={jobId ?? ""} onChange={(e) => { setJobId(e.target.value ? Number(e.target.value) : null); setClaim(""); }}>
           <option value="">Qual emprego?</option>{jobs.map((j) => <option key={j.job_id} value={j.job_id}>{j.title} — {j.employer} ({j.kind}{j.active ? ", atual" : ""})</option>)}</select>
         {job && <div className="stack">{job.claims.map((c) => (

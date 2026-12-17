@@ -44,7 +44,7 @@ export function HubPage() {
           <p>O que vamos fazer hoje? Escolha uma aventura:</p>
         </div>
       </section>
-      {error && <div className="alert">{error}</div>}
+      {error && <div className="alert popup">{error}</div>}
       {friendNote && <div className="notice">{friendNote} <Link to="/amigos">Ver amigos e multiplayer →</Link></div>}
 
       <section className="big-cards">

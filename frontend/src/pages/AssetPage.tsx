@@ -58,7 +58,7 @@ export function AssetPage() {
           sub={holding ? fmtPct(holding.pnl_pct) : undefined} tone={trend(holding?.pnl_brl)} />
       </section>
       {quote && <p className="muted small">Cotação de {fmtDate(quote.as_of)} (pode ter atraso). <QuoteStamp fetchedAt={quote.fetched_at} stale={quote.stale} /></p>}
-      {quoteError && !quote && <div className="alert">{quoteError}</div>}
+      {quoteError && !quote && <div className="alert popup">{quoteError}</div>}
 
       <div className="trade-grid">
         <ChartPanel assetId={asset.id} />

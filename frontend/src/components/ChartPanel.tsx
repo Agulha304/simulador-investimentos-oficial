@@ -132,7 +132,7 @@ export function ChartPanel({ assetId }: { assetId: number }) {
         </div>
       )}
       <div className="chart-body">
-        {error && <div className="alert">{error}</div>}
+        {error && <div className="alert popup">{error}</div>}
         {loading && <div className="chart-loading muted small">Carregando…</div>}
         <PriceChart data={data} type={type} drawings={drawings} tool={tool} selectedId={selectedId}
           onDrawingsChange={changeDrawings} onSelect={setSelectedId} onToolDone={() => setTool(null)} />

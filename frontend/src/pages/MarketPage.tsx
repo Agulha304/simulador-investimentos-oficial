@@ -31,7 +31,7 @@ export function MarketPage() {
       <div className="chart-toolbar">
         {GROUPS.map((g) => <button key={g.id} className={`tool${group.id === g.id ? " on" : ""}`} onClick={() => setGroup(g)}>{g.label}</button>)}
       </div>
-      {error && !assets && <div className="alert">{error}</div>}
+      {error && !assets && <div className="alert popup">{error}</div>}
       <section className="card">
         {!assets ? <div className="muted">Carregando…</div> : (
           <div className="table-wrap"><table>

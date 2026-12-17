@@ -37,7 +37,7 @@ export function EconomyPage() {
   return (
     <div className="page">
       <header className="page-head"><div><h1>🌍 Economia</h1><p className="muted">{eco.dynamic ? `Mundo dinâmico (semente ${eco.seed}). Os preços do mercado abaixo são SIMULADOS pelo jogo — não são previsões do mundo real.` : "Economia estável: os preços não variam. Comece uma partida de vida completa para ativar a economia dinâmica."}</p></div></header>
-      {error && <div className="alert">{error}</div>}
+      {error && <div className="alert popup">{error}</div>}
       {note && <div className="card small">Resultado: {note}</div>}
       <div className="seg compact tabs">
         {([["now", "Hoje"], ["charts", "Gráficos"], ["crises", `Crises e eventos (${eco.crises.length})`], ["prices", "Preços"], ["countries", "🌐 Países e câmbio"]] as [Tab, string][]).map(([k, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}

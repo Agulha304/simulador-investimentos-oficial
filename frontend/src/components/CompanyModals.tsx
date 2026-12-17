@@ -34,7 +34,7 @@ export function MoneyModal({ title, hint, label, cta, run, onClose, onDone }: {
     <Modal title={title} onClose={onClose} onSubmit={submit}>
       <p className="muted small" style={{ margin: 0 }}>{hint}</p>
       <label>{label}<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></label>
-      {msg && <div className="alert">{msg}</div>}
+      {msg && <div className="alert popup">{msg}</div>}
       <button className="btn primary" disabled={busy}>{busy ? "Enviando…" : cta}</button>
     </Modal>
   );
@@ -132,8 +132,8 @@ function OfferPopup({ d, cand, onClose, onAccepted, onRefused, workMode = "ONSIT
           </div>
         </div>
       )}
-      {risk && <div className="alert">{risk}</div>}
-      {msg && <div className="alert">{msg}</div>}
+      {risk && <div className="alert popup">{risk}</div>}
+      {msg && <div className="alert popup">{msg}</div>}
       {!refused && <button type="button" className="btn primary" disabled={busy || salaryNum <= 0 || hoursNum < 20} onClick={() => void send(salary, risk != null)}>{busy ? "Enviando…" : risk ? "Propor assim mesmo" : "Propor"}</button>}
       {refused && <button type="button" className="btn ghost" onClick={onClose}>Voltar à lista</button>}
     </Panel>
@@ -202,7 +202,7 @@ export function HireModal({ d, initialRole, onClose, onDone }: {
                 : "PJ: a empresa paga 1× o salário combinado, sem encargos — mais barato. Mas, ao demitir, o risco de processo por reconhecimento de vínculo é muito maior (~35%) e sobe com jornada longa e escala 6x1."}
             </p>
             {r && <p className="card" style={{ margin: 0 }}>Custo mensal estimado ({r.label}, nível pleno, salário-base {fmtBRL(r.salary)}): <b>{fmtNum(base * costMult(regime))}</b> por mês. Custo de contratação: meio salário.{r.units === 0 ? " Este cargo não gera capacidade de produção." : ""}</p>}
-            {msg && <div className="alert">{msg}</div>}
+            {msg && <div className="alert popup">{msg}</div>}
             <div className="row-gap" style={{ flexWrap: "wrap" }}>
               <button type="button" className="btn primary" disabled={busy || !role} onClick={() => void loadList()}>{busy ? "Buscando…" : "Ver candidatos"}</button>
             </div></>}
@@ -211,7 +211,7 @@ export function HireModal({ d, initialRole, onClose, onDone }: {
         {step === "list" && (
           <>
             <p className="muted small" style={{ margin: 0 }}>{r?.label} · {regime} · candidatos do mês (a lista é a mesma até o fim do mês; quem recusa a sua proposta não volta a aparecer).</p>
-            {info && <div className="alert">{info}</div>}
+            {info && <div className="alert popup">{info}</div>}
             <CandidateTable list={list} onPick={(c) => { setInfo(null); setOffer(c); }} />
             <button type="button" className="btn ghost small" onClick={() => { setStep("role"); setInfo(null); }}>← trocar cargo ou regime</button>
           </>
@@ -237,7 +237,7 @@ export function LoanModal({ d, onClose, onDone }: { d: CompanyDetail; onClose: (
       <p className="muted small" style={{ margin: 0 }}>Limite de crédito: {fmtBRL(d.loan_limit)}. Juros de 18% ao ano, parcelas Price a partir do mês seguinte. O dinheiro entra no caixa da empresa e vira dívida.</p>
       <label>Valor (R$)<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></label>
       <label>Prazo (meses, até 60)<input inputMode="numeric" value={term} onChange={(e) => setTerm(e.target.value.replace(/\D/g, ""))} required /></label>
-      {msg && <div className="alert">{msg}</div>}
+      {msg && <div className="alert popup">{msg}</div>}
       <button className="btn primary" disabled={busy}>{busy ? "Contratando…" : "Contratar empréstimo"}</button>
     </Modal>
   );
@@ -270,7 +270,7 @@ export function LeaseModal({ d, goods, onClose, onDone }: { d: CompanyDetail; go
         </>
       )}
       <label>Aluguel mensal (R$) {mode === "EXTERNAL" ? "— vazio = valor de mercado da região" : ""}<input inputMode="decimal" value={rent} onChange={(e) => setRent(e.target.value)} /></label>
-      {msg && <div className="alert">{msg}</div>}
+      {msg && <div className="alert popup">{msg}</div>}
       <button className="btn primary" disabled={busy}>{busy ? "Salvando…" : "Confirmar"}</button>
     </Modal>
   );
@@ -326,7 +326,7 @@ export function RelocateModal({ d, onClose, onDone }: { d: CompanyDetail; onClos
           <div><dt>Relevância depois da mudança</dt><dd className="num">{c.relevance.toFixed(1).replace(".", ",")} → {quote.relevance_after.toFixed(1).replace(".", ",")}</dd></div>
         </dl>
       )}
-      {msg && <div className="alert">{msg}</div>}
+      {msg && <div className="alert popup">{msg}</div>}
       <button className="btn primary" disabled={busy || !quote}>{busy ? "Mudando…" : "Confirmar mudança"}</button>
     </Modal>
   );
@@ -392,10 +392,10 @@ export function SupplierModal({ d, category, onClose, onDone }: {
                 <button type="button" className="btn primary small" disabled={busy} onClick={() => { setPrice(counter.value); void send(counter.value); }}>Aceitar contraproposta ({fmtBRL(counter.value)})</button>
               </div>
             </div>)}
-          {msg && <div className="alert">{msg}</div>}
+          {msg && <div className="alert popup">{msg}</div>}
           {!refused && <button type="button" className="btn primary" disabled={busy || !(Number(parseMoneyInput(price)) > 0)} onClick={() => void send(price)}>{busy ? "Enviando…" : "Propor"}</button>}
         </div>)}
-      {!pick && msg && <div className="alert">{msg}</div>}
+      {!pick && msg && <div className="alert popup">{msg}</div>}
     </Panel>
   );
 }
@@ -522,7 +522,7 @@ export function ExpansionModal({ d, onClose, onDone, initialKind }: { d: Company
               )}
             </div>
           )}
-          {msg && <div className="alert">{msg}</div>}
+          {msg && <div className="alert popup">{msg}</div>}
           <div className="row"><button type="button" className="link-btn" onClick={() => setStep(2)}>← voltar</button>
             <button type="button" className="btn primary" disabled={!choice || (needsSite && (!location || !search?.found))} onClick={() => setStep(4)}>Continuar</button></div>
         </>
@@ -539,7 +539,7 @@ export function ExpansionModal({ d, onClose, onDone, initialKind }: { d: Company
           </dl>
           <p className="small"><i>{choice.risk_hint}</i></p>
           <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>{choice.side_effects.map((s, i) => <li key={i}>{s}</li>)}</ul>
-          {msg && <div className="alert">{msg}</div>}
+          {msg && <div className="alert popup">{msg}</div>}
           <div className="row"><button type="button" className="link-btn" onClick={() => setStep(3)}>← voltar</button>
             <button type="button" className="btn primary" disabled={busy} onClick={() => void confirm()}>{busy ? "Executando…" : `Confirmar e pagar ${fmtBRL(String(total))}`}</button></div>
         </>

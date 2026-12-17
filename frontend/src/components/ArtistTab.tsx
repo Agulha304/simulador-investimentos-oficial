@@ -25,7 +25,7 @@ export function ArtistTab() {
   const dec = v.decisions[0];
   return (
     <>
-      {err && <div className="alert">{err}</div>}
+      {err && <div className="alert popup">{err}</div>}
       {note && <Toast text={note} onClose={() => setNote(null)} />}
       <section className="card stack">
         <div className="row-gap" style={{ flexWrap: "wrap" }}>

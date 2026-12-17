@@ -552,5 +552,5 @@ img, svg, canvas, video { max-width: 100%; }
 @media (min-width: 861px) { .game-meta { display: contents; } }
 
 /* todos os avisos da partida aparecem como popup no centro (nunca no topo da página) */
-.game-main .alert { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); z-index: 80; width: min(420px, calc(100vw - 32px)); margin: 0 !important; box-shadow: 0 0 0 100vmax rgba(0,0,0,.55), 0 8px 0 rgba(0,0,0,.28); font-weight: 800; animation: alertlife 8s forwards; }
+.alert.popup { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); z-index: 80; width: min(420px, calc(100vw - 32px)); margin: 0 !important; box-shadow: 0 0 0 100vmax rgba(0,0,0,.55), 0 8px 0 rgba(0,0,0,.28); font-weight: 800; animation: alertlife 8s forwards; }
 @keyframes alertlife { 0%,92% { opacity: 1; visibility: visible; } 100% { opacity: 0; visibility: hidden; } }

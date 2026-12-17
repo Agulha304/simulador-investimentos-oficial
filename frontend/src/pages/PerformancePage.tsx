@@ -27,7 +27,7 @@ export function PerformancePage() {
       <header className="page-head">
         <div><h1>Desempenho</h1><p className="muted">Como seu patrimônio evoluiu e como você está investindo.</p></div>
       </header>
-      {error && <div className="alert">{error}</div>}
+      {error && <div className="alert popup">{error}</div>}
 
       <div className="chart-toolbar" role="group" aria-label="Período">
         {RANGES.map((r) => <button key={r.id} className={`tool${range === r.id ? " on" : ""}`} onClick={() => setRange(r.id)}>{r.label}</button>)}

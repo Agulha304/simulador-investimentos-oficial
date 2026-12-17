@@ -22,7 +22,7 @@ export function DebtCard({ onChange }: { onChange?: () => void }) {
       <h2>💳 Empréstimos e saldo negativo</h2>
       <p className="muted small" style={{ margin: 0 }}>Se faltar dinheiro no fechamento do mês, o <b>saldo negativo</b> (cheque especial) cobre — mas os juros são altos ({d.overdraft_rate}% ao ano) e, se passar de {fmtBRL(d.overdraft_limit)} negativo, você vai à <b>falência</b>. Um empréstimo é mais barato ({d.loan_rate}% ao ano, a taxa depende da economia).</p>
       <div className={`meter ${pct > 70 ? "low" : pct > 30 ? "mid" : "high"}`}><div className="meter-top"><span>Saldo negativo usado</span><span className="num">{fmtBRL(d.overdraft)} / {fmtBRL(d.overdraft_limit)}</span></div><div className="meter-bar"><i style={{ width: `${pct}%` }} /></div></div>
-      {err && <div className="alert">{err}</div>}
+      {err && <div className="alert popup">{err}</div>}
       {d.ended ? <p className="muted">Esta partida terminou.</p> : (
         <form className="row" onSubmit={(e) => { e.preventDefault(); void run(() => sim.takeLoan(amount, term)); }}>
           <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Valor do empréstimo" style={{ maxWidth: 140 }} />

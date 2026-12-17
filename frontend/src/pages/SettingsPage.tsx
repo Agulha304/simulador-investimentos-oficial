@@ -26,7 +26,7 @@ export function SettingsPage() {
     <div className="hub">
       <Link to="/" className="back">⬅ Voltar</Link>
       <section className="hero"><div><h1>⚙ Configurações da conta</h1><p>As escolhas daqui valem para todas as suas partidas — as que você já tem e as próximas.</p></div></section>
-      {err && <div className="alert">{err}</div>}
+      {err && <div className="alert popup">{err}</div>}
       <Block k="EXPENSE" title="🛒 Categorias de despesas" hint="Desative as que você não quer usar: elas deixam de aparecer ao lançar despesas. Dá para renomear também." />
       <Block k="INCOME" title="💼 Categorias de receitas" hint="Mesma ideia, para o dinheiro que entra." />
       <SimSettings />

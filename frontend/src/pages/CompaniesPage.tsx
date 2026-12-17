@@ -26,7 +26,7 @@ export function CompaniesPage() {
         <div><h1>Empresas</h1><p className="muted">Cada empresa tem conta, estoque e resultados próprios. O dinheiro dela não é seu dinheiro pessoal até você retirar lucros.</p></div>
         <button className="btn primary" onClick={() => setTab("market")}>+ Abrir empresa</button>
       </header>
-      {error && <div className="alert">{error}</div>}
+      {error && <div className="alert popup">{error}</div>}
       <div className="seg compact tabs">
         <button className={tab === "overview" ? "on" : ""} onClick={() => setTab("overview")}>Visão geral</button>
         <button className={tab === "mine" ? "on" : ""} onClick={() => setTab("mine")}>Minhas empresas ({ov.count})</button>
@@ -215,7 +215,7 @@ function CreateModal({ segment, catalog, onClose, onCreated }: { segment: CoSegm
             </div>))}
         </details>
         <p className="muted small" style={{ margin: 0 }}>O aporte não é despesa nem perda: vira o caixa da empresa. Só a estruturação inicial é custo{physical && siteMode === "BUY" ? "; o terreno comprado vira patrimônio" : ""}.</p>
-        {msg && <div className="alert">{msg}</div>}
+        {msg && <div className="alert popup">{msg}</div>}
         <button className="btn primary" disabled={busy}>{busy ? "Abrindo…" : "Abrir empresa"}</button>
       </form>
     </div>
@@ -251,7 +251,7 @@ function BuyCompanies({ mine, onDone }: { mine: Company[]; onDone: (id: number) 
       <h2>🤝 Empresas à venda</h2>
       <p className="muted small">Todo mês aparecem negócios de todos os portes, no Brasil e no exterior. Você faz ofertas e o dono aceita, contrapropõe ou recusa conforme o valor (até {data.max_rounds} rodadas; oferta ofensiva ou outro comprador encerram a conversa).
         <b> Incorporar</b> (mesmo segmento e país): vira filiais da sua empresa. <b>Manter separada</b>: nasce uma empresa nova sua, com a equipe e a marca da compra.</p>
-      {err && <div className="alert">{err}</div>}
+      {err && <div className="alert popup">{err}</div>}
       {msg && <div className="notice">{msg}</div>}
       <div className="goods-grid">{data.listings.map((t) => (
         <div key={t.key} className="card good-card">

@@ -40,7 +40,7 @@ export function DecisionModal({ events, onDone }: { events: EcoEvent[]; onDone: 
         <div className="row between"><span className="tag life">{emoji} {label}</span><span className="muted small">{i + 1} de {events.length}</span></div>
         <h2>{ev.name}</h2>
         <p>{ev.description}</p>
-        {err && <div className="alert">{err}</div>}
+        {err && <div className="alert popup">{err}</div>}
         {outcome === null ? (
           <>
             <div className="stack">{ev.options?.map((o) => (

@@ -22,7 +22,7 @@ export function BuildPanel({ onBuilt }: { onBuilt: (g: GoodDetail) => void }) {
       <h2>Construir</h2>
       <p className="muted small">Construir leva de 3 a 6 meses conforme o projeto (comprar um imóvel pronto leva {cat.closing_months.cash} mês à vista e {cat.closing_months.financed} financiado, para a escritura). Terreno e obra são pagos à vista.</p>
       <label>Cidade <select value={city} onChange={(e) => setCity(e.target.value)}>{cat.cities.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}</select></label>
-      {error && <div className="alert">{error}</div>}
+      {error && <div className="alert popup">{error}</div>}
       <div className="goods-grid">{cat.plans.map((p) => {
         const q = p.quotes[city];
         return (

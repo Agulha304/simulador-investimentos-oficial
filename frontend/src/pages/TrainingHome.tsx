@@ -28,7 +28,7 @@ export function TrainingHome() {
   return (
     <div className="page">
       <header className="page-head"><div><h1>🧪 {g.name}</h1><p className="muted">Hoje, no seu treino, é <b>{fmtMonth(g.market_date!)}</b>. Os preços são os reais daquela época.</p></div></header>
-      {err && <div className="alert">{err}</div>}
+      {err && <div className="alert popup">{err}</div>}
       {note && <div className="card small">✅ {note}</div>}
       {pf && <section className="stats-grid">
         <StatCard label="💰 Dinheiro de treino" value={fmtBRL(pf.cash_balance)} emphasis />

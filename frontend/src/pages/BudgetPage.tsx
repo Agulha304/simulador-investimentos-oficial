@@ -66,7 +66,7 @@ export function BudgetPage() {
         <button className="btn primary" data-tour="close-month" onClick={() => void startClose()}>Fechar mês e avançar ▸</button>
       </header>
 
-      {error && <div className="alert">{error}</div>}
+      {error && <div className="alert popup">{error}</div>}
       {notice && <div className="ok">{notice}</div>}
 
       <div className="seg compact tabs">

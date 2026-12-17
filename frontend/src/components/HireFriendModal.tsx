@@ -42,7 +42,7 @@ export function HireFriendModal({ d, onClose, onDone }: { d: CompanyDetail; onCl
             <label>Regime<select value={regime} onChange={(e) => setRegime(e.target.value)}><option value="CLT">CLT</option><option value="PJ">PJ</option></select></label>
             <label>Horas por semana<input type="number" min={20} max={70} value={hours} onChange={(e) => setHours(Number(e.target.value))} /></label>
           </>)}
-        {msg && <div className="alert">{msg}</div>}
+        {msg && <div className="alert popup">{msg}</div>}
         <button className="btn primary" disabled={busy || pid == null}>{busy ? "Enviando…" : "Fazer a proposta"}</button>
       </form>
     </div>

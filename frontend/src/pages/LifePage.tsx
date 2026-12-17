@@ -43,7 +43,7 @@ export function LifePage() {
       <header className="page-head">
         <div><h1>Vida pessoal</h1><p className="muted">{life.character.name}, {life.character.age_years} anos · {fmtMonth(life.month)}. Suas escolhas afetam saúde, tempo, relacionamentos e o orçamento.</p></div>
       </header>
-      {error && <div className="alert">{error}</div>}
+      {error && <div className="alert popup">{error}</div>}
       {note && <Toast text={note} onClose={() => setNote(null)} />}
       <div className="seg compact tabs">
         <button className={tab === "status" ? "on" : ""} onClick={() => setTab("status")}>Situação</button>
@@ -215,7 +215,7 @@ function MoveForm({ busy, act }: { busy: boolean; act: Act }) {
         <button className="btn primary small" disabled={busy} onClick={() => void go()}>{rent ? "🔎 Procurar imóvel" : "Agendar mudança"}</button>
       </div>
       {rent && <p className="muted small" style={{ margin: 0 }}>Você diz quanto quer pagar; <b>o jogo decide se existe uma oferta</b> nesse valor e em que condições. Quanto mais barato, pior costuma ser o lugar — e onde você mora afeta a saúde, o bem-estar e a satisfação.</p>}
-      {err && <div className="alert">{err}</div>}
+      {err && <div className="alert popup">{err}</div>}
       {offer && (
         <div className="modal-back" role="dialog" aria-modal="true" aria-label="Resultado da busca de imóvel">
           <div className="card modal">

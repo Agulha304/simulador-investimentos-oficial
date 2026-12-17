@@ -67,7 +67,7 @@ export function InvestPlanCard({ onChange }: { onChange?: () => void }) {
           <div><div className="row between small"><span>Progresso do mês</span><span><b>{fmtBRL(p.nudge.invested)}</b> de {fmtBRL(p.nudge.planned)}</span></div>
             <div className="meter-bar"><i style={{ width: `${Math.min(100, (Number(p.nudge.invested) / Number(p.nudge.planned)) * 100)}%` }} /></div></div>)}
       </div>
-      {err && <div className="alert">{err}</div>}
+      {err && <div className="alert popup">{err}</div>}
       <div className="seg compact"><button className={view === "month" ? "on" : ""} onClick={() => setView("month")}>Divisão deste mês</button><button className={view === "target" ? "on" : ""} onClick={() => setView("target")}>Carteira-alvo</button></div>
       <div className="cols-2">
         <div style={{ height: 240 }}>
@@ -119,7 +119,7 @@ function QuizModal({ onClose, onDone }: { onClose: () => void; onDone: (p: Inves
       <div className="card modal" style={{ maxWidth: 640 }}>
         <div className="row between"><h2>🧪 Qual é o seu perfil de investidor?</h2><button className="link-btn" onClick={onClose}>fechar ✕</button></div>
         <p className="muted small">Responda com sinceridade: não existe resposta certa. O resultado ajusta a sua carteira.</p>
-        {err && <div className="alert">{err}</div>}
+        {err && <div className="alert popup">{err}</div>}
         {qs.map((q, i) => (
           <fieldset key={i} className="stack" style={{ border: 0, padding: 0 }}><legend><b>{i + 1}. {q.text}</b></legend>
             <div className="stack">{q.options.map((o, j) => <label key={j} className="check"><input type="radio" name={`q${i}`} checked={ans[i] === j} onChange={() => setAns(ans.map((a, k) => (k === i ? j : a)))} />{o}</label>)}</div></fieldset>))}

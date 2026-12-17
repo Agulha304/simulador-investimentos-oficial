@@ -32,7 +32,7 @@ export function PoliticsTab() {
   const activeTerms = v.terms.filter((t) => t.status === "ACTIVE");
   return (
     <>
-      {err && <div className="alert">{err}</div>}
+      {err && <div className="alert popup">{err}</div>}
       {note && <Toast text={note} onClose={() => setNote(null)} />}
       <section className="card stack">
         <div className="row-gap" style={{ flexWrap: "wrap" }}>

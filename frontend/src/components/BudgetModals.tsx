@@ -86,7 +86,7 @@ export function ItemModal({ item, categories, onClose, onSaved }: {
         <label className="check"><input type="checkbox" checked={future} onChange={(e) => setFuture(e.target.checked)} />
           Aplicar o novo valor aos próximos meses (os meses passados não mudam)</label>
       )}
-      {msg && <div className="alert">{msg}</div>}
+      {msg && <div className="alert popup">{msg}</div>}
       <button className="btn primary" disabled={busy}>{busy ? "Salvando…" : "Salvar"}</button>
     </Modal>
   );
@@ -144,7 +144,7 @@ export function EntryModal({ month, categories, preset, onClose, onSaved }: {
       )}
       <label>Descrição<input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} /></label>
       <label>Valor (R$)<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></label>
-      {msg && <div className="alert">{msg}</div>}
+      {msg && <div className="alert popup">{msg}</div>}
       <button className="btn primary" disabled={busy}>{busy ? "Registrando…" : "Registrar"}</button>
     </Modal>
   );
@@ -189,7 +189,7 @@ export function CloseModal({ preview, onClose, onClosed }: { preview: ClosePrevi
           {preview.bankruptcy_risk ? <> Isso passa do limite de {fmtBRL(preview.overdraft_limit ?? "100000")} de saldo negativo e leva à <b>FALÊNCIA</b> (fim de jogo).</> : <> Se o saldo negativo passar de {fmtBRL(preview.overdraft_limit ?? "100000")}, você vai à falência. O dinheiro que sobrar nos próximos meses paga o cheque especial primeiro.</>}
         </div>
       )}
-      {msg && <div className="alert">{msg}</div>}
+      {msg && <div className="alert popup">{msg}</div>}
       <div className="row-gap">
         <button type="button" className="btn ghost" onClick={onClose}>Cancelar</button>
         <button className={`btn ${preview.bankruptcy_risk ? "danger" : "primary"}`} disabled={busy || !preview.can_close}>{busy ? "Fechando…" : Number(preview.overdraft_needed ?? 0) > 0 ? (preview.bankruptcy_risk ? "Avançar mesmo assim (falência)" : "Avançar no negativo") : "Confirmar e avançar o mês"}</button>

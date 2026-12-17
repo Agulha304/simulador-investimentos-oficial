@@ -42,7 +42,7 @@ export function FixedIncomePage() {
   return (
     <div className="page">
       <header className="page-head"><div><h1>Renda Fixa</h1><p className="muted">Tesouro Direto, CDB, LCI, LCA, CRI, CRA e debêntures.</p></div></header>
-      {error && <div className="alert">{error}</div>}
+      {error && <div className="alert popup">{error}</div>}
 
       <section className="stats-grid">
         <StatCard label="CDI (a.a.)" value={indexes ? `${indexes.cdi_annual.replace(".", ",")}%` : "…"} sub={indexes?.last_cdi_date ? `até ${fmtDay(indexes.last_cdi_date)}` : "dado de referência"} />
@@ -136,7 +136,7 @@ function ProductModal({ product: p, cash, onClose, onDone }: { product: FiProduc
             <p className="muted small" style={{ margin: "6px 0 0" }}>{sim.assumptions}</p>
           </div>
         )}
-        {msg && <div className="alert">{msg}</div>}
+        {msg && <div className="alert popup">{msg}</div>}
         <button className="btn primary" disabled={busy}>{busy ? "Aplicando…" : "Confirmar aplicação"}</button>
       </form>
     </div>

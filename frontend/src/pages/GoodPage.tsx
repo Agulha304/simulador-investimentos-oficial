@@ -54,7 +54,7 @@ export function GoodPage() {
           </div>
         )}
       </header>
-      {error && <div className="alert">{error}</div>}
+      {error && <div className="alert popup">{error}</div>}
       {notice && <div className="ok">{notice}</div>}
 
       <section className="stats-grid">

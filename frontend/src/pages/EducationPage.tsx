@@ -37,7 +37,7 @@ export function EducationPage() {
           sim.lifeDegree(f, uni).then((r) => setNote(r.admission && !r.admission.admitted ? `Você não passou no vestibular desta faculdade (chance era ${Math.round(r.admission.chance * 100)}%). Tente outra ou espere 12 meses.` : "Você passou e começou a faculdade!"))
             .catch((x) => setErr(errMsg(x))).finally(() => { setBusy(false); load(); }); }} />}
       <header className="page-head"><div><h1>🎓 Educação</h1><p className="muted">Cursos e faculdades custam dinheiro (mensalidade no orçamento) e tempo livre ({e.free_hours}h sobrando no mês). Depois de concluir, você escolhe se entra no currículo.</p></div></header>
-      {err && <div className="alert">{err}</div>}
+      {err && <div className="alert popup">{err}</div>}
       {note && <Toast text={note} onClose={() => setNote(null)} />}
       <section className="card stack">
         <h2>Estudo por conta própria</h2>
@@ -88,7 +88,7 @@ function UniversityPicker({ field, busy, onClose, onPick }: { field: string; bus
       <div className="card modal" style={{ maxWidth: 760, maxHeight: "86vh", overflow: "auto" }}>
         <div className="row between"><h2>Escolha a faculdade</h2><button className="link-btn" onClick={onClose}>fechar ✕</button></div>
         <p className="muted small">Faculdades mais fortes valem mais pontos no currículo e elevam o prêmio salarial, mas passar é mais difícil (vestibular anual). As públicas quase não cobram mensalidade.</p>
-        {err && <div className="alert">{err}</div>}
+        {err && <div className="alert popup">{err}</div>}
         {!list ? <div className="muted">Carregando…</div> : list.map((u) => { const f = u.fields[0]; return (
           <div key={u.key} className="card stack" style={{ marginBottom: 8 }}>
             <div className="row between"><b>{u.ranking < 99 ? `#${u.ranking} ` : ""}{u.name}</b><span className="chip">{u.kind === "PUBLICA" ? "Pública" : "Particular"}{u.state !== "—" ? ` · ${u.state}` : ""}</span></div>

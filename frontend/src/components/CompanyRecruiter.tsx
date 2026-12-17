@@ -282,7 +282,7 @@ export function SupplierLimitsModal({ d, ct, onClose, onDone }: { d: CompanyDeta
         <label>Confiabilidade mínima (%, opcional)<input inputMode="numeric" value={rel} placeholder="sem limite" onChange={(e) => setRel(e.target.value)} /></label>
         <label>Prazo máximo (dias, opcional)<input inputMode="numeric" value={lead} placeholder="sem limite" onChange={(e) => setLead(e.target.value.replace(/\D/g, ""))} /></label>
         <div><button type="button" className="link-btn" disabled={!spend && !vol && !rel && !lead} onClick={() => { setSpend(""); setVol(""); setRel(""); setLead(""); }}>limpar todos os limites</button></div>
-        {msg && <div className="alert">{msg}</div>}
+        {msg && <div className="alert popup">{msg}</div>}
         <button className="btn primary" disabled={busy}>{busy ? "Salvando…" : "Salvar limites"}</button>
       </form>
     </Panel>

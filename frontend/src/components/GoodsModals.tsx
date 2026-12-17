@@ -90,7 +90,7 @@ export function PurchaseModal({ listing, cash, onClose, onBought }: {
         </>
       )}
       <div className="row"><span className="muted small">Saem do caixa agora</span><b className="num">{fmtBRL(needed.toFixed(2))}</b></div>
-      {msg && <div className="alert">{msg}</div>}
+      {msg && <div className="alert popup">{msg}</div>}
       <button className="btn primary" disabled={busy || (financed && !sim)}>{busy ? "Comprando…" : "Confirmar compra"}</button>
     </Modal>
   );
@@ -126,7 +126,7 @@ export function SellModal({ good, onClose, onSold }: { good: GoodDetail; onClose
         </dl>
       )}
       <p className="muted small" style={{ margin: 0 }}>A venda é definitiva e o histórico do bem fica preservado.</p>
-      {msg && <div className="alert">{msg}</div>}
+      {msg && <div className="alert popup">{msg}</div>}
       <button className="btn primary" disabled={busy}>{busy ? "Vendendo…" : "Confirmar venda"}</button>
     </Modal>
   );
@@ -192,7 +192,7 @@ export function OccupancyModal({ good, onClose, onDone }: { good: GoodDetail; on
           <p className="muted small" style={{ margin: 0 }}>Achar inquilino não é garantido: o imóvel fica vago até alugar, e pode voltar a ficar vago depois. Aluguel acima do mercado demora mais. Você recebe no fechamento de cada mês alugado, com IR de {re.rent_tax_pct}% sobre o aluguel.</p>
         </>
       )}
-      {msg && <div className="alert">{msg}</div>}
+      {msg && <div className="alert popup">{msg}</div>}
       <button className="btn primary" disabled={busy}>{busy ? "Salvando…" : "Confirmar"}</button>
     </Modal>
   );
@@ -214,7 +214,7 @@ export function MaintenanceModal({ good, onClose, onDone }: { good: GoodDetail; 
       <p className="muted small" style={{ margin: 0 }}>Despesa paga agora, registrada no orçamento do mês. Manutenções relevantes podem melhorar a conservação de bens em estado regular ou ruim.</p>
       <label>Descrição<input value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={200} placeholder="Ex.: troca de freios" /></label>
       <label>Valor (R$)<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></label>
-      {msg && <div className="alert">{msg}</div>}
+      {msg && <div className="alert popup">{msg}</div>}
       <button className="btn primary" disabled={busy}>{busy ? "Registrando…" : "Registrar manutenção"}</button>
     </Modal>
   );
@@ -237,7 +237,7 @@ export function CostModal({ good, onClose, onDone }: { good: GoodDetail; onClose
       <label>Tipo<select value={kind} onChange={(e) => setKind(e.target.value)}>{Object.entries(COST_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
       <label>Valor (R$)<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></label>
       <label>Frequência<select value={freq} onChange={(e) => setFreq(e.target.value as typeof freq)}>{Object.entries(FREQUENCY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-      {msg && <div className="alert">{msg}</div>}
+      {msg && <div className="alert popup">{msg}</div>}
       <button className="btn primary" disabled={busy}>{busy ? "Salvando…" : "Adicionar custo"}</button>
     </Modal>
   );

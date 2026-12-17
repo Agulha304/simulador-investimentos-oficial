@@ -18,7 +18,7 @@ export function ReportsPage() {
   return (
     <div className="page">
       <header className="page-head"><div><h1>Resumos e progresso</h1><p className="muted">Relatórios feitos com os dados reais de cada mês fechado, objetivos e conquistas.</p></div></header>
-      {error && <div className="alert">{error}</div>}
+      {error && <div className="alert popup">{error}</div>}
       <div className="seg compact tabs">
         <button className={tab === "month" ? "on" : ""} onClick={() => setTab("month")}>Resumo mensal</button>
         <button className={tab === "year" ? "on" : ""} onClick={() => setTab("year")}>Relatório anual</button>
@@ -43,7 +43,7 @@ function Monthly({ months }: { months: string[] }) {
   return (
     <>
       <select value={sel} onChange={(e) => setSel(e.target.value)} style={{ maxWidth: 240 }}>{months.map((m) => <option key={m} value={m.slice(0, 7)}>{fmtMonth(m)}</option>)}</select>
-      {err && <div className="alert">{err}</div>}
+      {err && <div className="alert popup">{err}</div>}
       {r && (
         <>
           <section className="stats-grid">
@@ -93,7 +93,7 @@ function Annual({ years }: { years: number[] }) {
   return (
     <>
       <select value={year ?? ""} onChange={(e) => setYear(Number(e.target.value))} style={{ maxWidth: 160 }}>{years.map((y) => <option key={y} value={y}>{y}</option>)}</select>
-      {err && <div className="alert">{err}</div>}
+      {err && <div className="alert popup">{err}</div>}
       {a && (
         <>
           {!a.complete && <div className="card small muted">Ano parcial: {a.months} de 12 meses simulados.</div>}
@@ -140,7 +140,7 @@ function Goals() {
   const add = async () => { setErr(null); try { await sim.addGoal(tpl, target || undefined); setTarget(""); await load(); } catch (e) { setErr(errMsg(e)); } };
   return (
     <>
-      {err && <div className="alert">{err}</div>}
+      {err && <div className="alert popup">{err}</div>}
       <section className="card stack"><h2>Novo objetivo</h2>
         <div className="row"><select value={tpl} onChange={(e) => setTpl(e.target.value)}>{tpls.map((t) => <option key={t.key} value={t.key}>{t.title}</option>)}</select>
           <input value={target} onChange={(e) => setTarget(e.target.value)} placeholder={`alvo (padrão ${tpls.find((t) => t.key === tpl)?.default_target ?? ""})`} inputMode="decimal" />

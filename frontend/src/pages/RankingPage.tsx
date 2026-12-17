@@ -30,7 +30,7 @@ export function RankingPage() {
   return (
     <div className="page">
       <header className="page-head"><div><h1>Ranking</h1><p className="muted">Compare seus resultados com os de outros investidores do simulador.</p></div></header>
-      {error && <div className="alert">{error}</div>}
+      {error && <div className="alert popup">{error}</div>}
 
       <div className="chart-toolbar">
         {BOARDS.map((b) => <button key={b.id} className={`tool${board === b.id ? " on" : ""}`} onClick={() => setBoard(b.id)}>{b.label}</button>)}
